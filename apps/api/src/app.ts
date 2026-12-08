@@ -4,6 +4,7 @@ import type { AppEnv, Deps } from './env.ts'
 import { fail, log } from './errors.ts'
 import { adminRoutes, publicUser } from './routes/admin.ts'
 import { authRoutes } from './routes/auth.ts'
+import { importRoutes } from './routes/imports.ts'
 import { settingsRoutes } from './routes/settings.ts'
 
 export function createApp(deps: Deps) {
@@ -15,9 +16,13 @@ export function createApp(deps: Deps) {
   // Mọi route bên dưới cần phiên hợp lệ; /admin cần thêm vai trò admin.
   app.use('/me', guard(deps, 'user'))
   app.use('/admin/*', guard(deps, 'admin'))
+  // Nạp đơn: admin và người làm fulfill; designer 403.
+  app.use('/imports', guard(deps, 'fulfill'))
+  app.use('/imports/*', guard(deps, 'fulfill'))
   app.get('/me', (c) => c.json({ user: publicUser(c.get('user')) }))
   app.route('/admin', adminRoutes(deps))
   app.route('/admin/settings', settingsRoutes(deps))
+  app.route('/imports', importRoutes(deps))
 
   app.notFound((c) => fail(c, 404, 'NOT_FOUND', 'Không có đường dẫn này.'))
   app.onError((err, c) => {

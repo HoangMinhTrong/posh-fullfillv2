@@ -194,9 +194,6 @@
 /* ---------- today ---------- */
 
 .today { max-width: 44rem; }
-.today__sheet { margin-top: var(--space-lg); padding: var(--space-lg); }
-.today__sheet h2 { font-size: var(--text-lg); }
-.today__sheet p { margin-top: var(--space-xs); color: var(--color-ink-2); }
 
 /* ---------- roster ---------- */
 
@@ -293,3 +290,37 @@
   .part__short { max-width: none; }
   .part__result { white-space: normal; }
 }
+
+/* ---------- intake (nạp đơn) ---------- */
+
+.intake { max-width: 80rem; }
+.folder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+  padding: var(--space-md) 0;
+  border-block: 1px solid var(--color-rule-2);
+}
+.folder__text { display: grid; gap: var(--space-3xs); min-width: 0; }
+.folder__label { color: var(--color-muted); font-size: var(--text-sm); }
+.folder__name { font-family: var(--font-outlier); font-size: var(--text-md); overflow-wrap: anywhere; }
+.folder__hint { color: var(--color-ink-2); font-size: var(--text-sm); max-width: 60ch; }
+.folder__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.intake__summary { margin-bottom: var(--space-lg); color: var(--color-ink-2); }
+.intake__part { margin-top: var(--space-xl); }
+.intake__part h2 { display: flex; align-items: baseline; gap: var(--space-xs); margin-bottom: var(--space-sm); font-size: var(--text-xl); }
+.intake__count { color: var(--color-muted); font-family: var(--font-outlier); font-size: var(--text-md); font-weight: 400; font-variant-numeric: tabular-nums; }
+.intake__empty { color: var(--color-muted); }
+.intake__table td { vertical-align: top; }
+.intake__table th:last-child, .intake__table td:last-child { text-align: left; }
+.intake__num { font-family: var(--font-outlier); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.intake__muted { color: var(--color-muted); }
+.intake__error { color: var(--color-error); overflow-wrap: anywhere; }
+.garment { display: flex; align-items: flex-start; gap: var(--space-sm); }
+.garment__pic { flex: none; width: 40px; height: 40px; border-radius: var(--radius-input); background: var(--color-paper-3); object-fit: cover; }
+.garment__text { display: grid; gap: var(--space-3xs); min-width: 0; }
+.garment__title { max-width: 40ch; }
+.garment__meta { color: var(--color-muted); font-size: var(--text-sm); }

@@ -2,6 +2,7 @@ import { ROLE_LABEL } from '@pf/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ApiError, api } from './api.ts'
+import { ImportPage } from './ImportPage.tsx'
 import { LoginPage } from './LoginPage.tsx'
 import { SettingsPage } from './SettingsPage.tsx'
 import { UsersPage } from './UsersPage.tsx'
@@ -64,17 +65,15 @@ function Shell({ user }: { user: NonNullable<Awaited<ReturnType<typeof api.me>>>
           <UsersPage meId={user.id} />
         ) : onSettings ? (
           <SettingsPage />
-        ) : (
+        ) : user.role === 'designer' ? (
           <section className="today">
             <div className="screen__head">
               <h1>Chào {user.displayName}</h1>
-              <p>Đơn hôm nay sẽ nằm ở đây.</p>
-            </div>
-            <div className="stock today__sheet">
-              <h2>Chưa có màn hình nạp đơn</h2>
-              <p>Màn hình nạp đơn và label sẽ có ở bản sau.</p>
+              <p>Nạp đơn chỉ dành cho admin và người làm fulfill.</p>
             </div>
           </section>
+        ) : (
+          <ImportPage />
         )}
       </main>
     </>

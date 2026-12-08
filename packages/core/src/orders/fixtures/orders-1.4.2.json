@@ -1,0 +1,136 @@
+{
+  "extVersion": "1.4.2",
+  "shop": "trudismith965",
+  "exportedAt": "2026-12-08T07:24:38.133Z",
+  "orders": [
+    {
+      "orderId": "6b177ea7260ae2ad14c44a1e",
+      "buyer": "buyer_142_1",
+      "title": "Freya Skye Crushed Black Pullover Hoodie with Blue Star Sleeves",
+      "size": "M",
+      "price": 45,
+      "earning": 36,
+      "date": "2026-12-07",
+      "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/03/6b1183461a24d0fdb9796742/m_6b1183c27aaa64181044d014.jpeg",
+      "status": "Cần ship",
+      "needsShip": true,
+      "shop": "trudismith965",
+      "items": [
+        {
+          "title": "Freya Skye Crushed Black Pullover Hoodie with Blue Star Sleeves",
+          "size": "M",
+          "price": 45,
+          "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/03/6b1183461a24d0fdb9796742/m_6b1183c27aaa64181044d014.jpeg"
+        }
+      ],
+      "thanksMsg": "đã nhắn cảm ơn",
+      "labelDownloaded": true
+    },
+    {
+      "orderId": "6b17541523d7269912073392",
+      "buyer": "buyer_142_2",
+      "title": "Freya Skye Crushed Black Pullover Hoodie with Blue Star Sleeves",
+      "size": "S",
+      "price": 45,
+      "earning": 36,
+      "date": "2026-12-07",
+      "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/03/6b1183461a24d0fdb9796742/m_6b1183c27aaa64181044d014.jpeg",
+      "status": "Cần ship",
+      "needsShip": true,
+      "shop": "trudismith965",
+      "items": [
+        {
+          "title": "Freya Skye Crushed Black Pullover Hoodie with Blue Star Sleeves",
+          "size": "S",
+          "price": 45,
+          "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/03/6b1183461a24d0fdb9796742/m_6b1183c27aaa64181044d014.jpeg"
+        }
+      ],
+      "thanksMsg": "đã nhắn thanks",
+      "labelDownloaded": true
+    },
+    {
+      "orderId": "6b174fb17dc2b3c6b22163d6",
+      "buyer": "buyer_142_3",
+      "title": "Bundle of BAD TASTE Sleeve Black and 1 more item",
+      "size": "L",
+      "price": 35,
+      "earning": 27.88,
+      "date": "2026-12-07",
+      "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/07/6b16f00c106eebcbe77e7ebb/m_6b16f045970988da7c840938.jpeg",
+      "status": "Cần ship",
+      "needsShip": true,
+      "shop": "trudismith965",
+      "items": [
+        {
+          "title": "BAD TASTE Sleeve Black Graphic T-Shirt",
+          "size": "L",
+          "price": 22,
+          "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/07/6b16f00c106eebcbe77e7ebb/m_6b16f045970988da7c840938.jpeg",
+          "sides": 2,
+          "imageBack": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/07/6b16f00c106eebcbe77e7ebb/m_6b16f045970988da7c840938.jpeg"
+        },
+        {
+          "title": "Crushed Blue Star Sleeve Black Gildan 5000 T-Shirt",
+          "size": "L",
+          "price": 19,
+          "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/06/6b15f383a5cc546a27bdc12d/m_6b15f3d451d13ae9924b1aec.jpeg"
+        }
+      ],
+      "thanksMsg": "đã nhắn thanks",
+      "sides": 2,
+      "imageBack": "https://di2ponv0v5otw.cloudfront.net/posts/2026/12/07/6b16f00c106eebcbe77e7ebb/m_6b16f045970988da7c840938.jpeg",
+      "labelDownloaded": true
+    },
+    {
+      "orderId": "6b16d8d425362143e9c32c34",
+      "buyer": "buyer_142_4",
+      "title": "Christmas Nutcracker Sweatshirt Green Ballet Holiday Crewneck",
+      "size": "L",
+      "price": 25,
+      "earning": 20,
+      "date": "2026-12-07",
+      "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/11/26/6b082086f09fc88d80fb4cac/m_6b0820e6ad242a95de46d341.jpeg",
+      "status": "Cần ship",
+      "needsShip": true,
+      "shop": "trudismith965",
+      "items": [
+        {
+          "title": "Christmas Nutcracker Sweatshirt Green Ballet Holiday Crewneck",
+          "size": "L",
+          "price": 25,
+          "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/11/26/6b082086f09fc88d80fb4cac/m_6b0820e6ad242a95de46d341.jpeg"
+        }
+      ],
+      "thanksMsg": "đã nhắn thanks",
+      "labelDownloaded": true
+    },
+    {
+      "orderId": "6b16baa5cb00f344aaa1a661",
+      "buyer": "buyer_142_5",
+      "title": "Freya Skye Stars Align Tour 26 Black Graphic Pullover Hoodie",
+      "size": "S",
+      "price": 48,
+      "earning": 38.4,
+      "date": "2026-12-07",
+      "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/11/28/6b0b2e46885bcad21703039c/m_6b0b2e95e912b331cd117e79.jpeg",
+      "status": "Cần ship",
+      "needsShip": true,
+      "shop": "trudismith965",
+      "items": [
+        {
+          "title": "Freya Skye Stars Align Tour 26 Black Graphic Pullover Hoodie",
+          "size": "S",
+          "price": 48,
+          "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/11/28/6b0b2e46885bcad21703039c/m_6b0b2e95e912b331cd117e79.jpeg",
+          "sides": 2,
+          "imageBack": "https://di2ponv0v5otw.cloudfront.net/posts/2026/11/28/6b0b2e46885bcad21703039c/m_6b0b2e95e912b331cd117e79.jpeg"
+        }
+      ],
+      "thanksMsg": "đã nhắn thanks",
+      "sides": 2,
+      "imageBack": "https://di2ponv0v5otw.cloudfront.net/posts/2026/11/28/6b0b2e46885bcad21703039c/m_6b0b2e95e912b331cd117e79.jpeg",
+      "labelDownloaded": true
+    }
+  ]
+}

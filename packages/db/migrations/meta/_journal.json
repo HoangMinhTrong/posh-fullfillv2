@@ -15,6 +15,13 @@
       "when": 1796724480602,
       "tag": "0001_settings_costs",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796730151196,
+      "tag": "0002_import_orders_rows",
+      "breakpoints": true
     }
   ]
 }

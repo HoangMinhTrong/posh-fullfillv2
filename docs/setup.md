@@ -83,6 +83,17 @@ Thấy dòng "Đã chạy migration" là xong. Mỗi lần có migration mới, 
 9. Nếu kiểm báo "Quyền Google … hết hạn", đăng xuất rồi đăng nhập lại. Nếu báo không có quyền xem sheet, nhờ chủ sheet chia sẻ quyền cho email admin.
 10. Người làm fulfill không thấy tab **Cài đặt**; gọi thẳng `/api/admin/settings/*` bị 403.
 
+### Nạp đơn (story 1.1)
+
+1. Chạy `npm run db:migrate` sau khi cập nhật bản có màn hình **Nạp đơn** (migration `0002_import_orders_rows` tạo bảng `import_batches`, `orders`, `fulfillment_rows`).
+2. Mở app bằng Chrome hoặc Edge trên máy tính. Safari, Firefox và điện thoại hiện "Dùng Chrome hoặc Edge trên máy tính để chọn thư mục".
+3. Ở **Trang chính**, bấm **Chọn thư mục Fullfill** và chọn `~/Documents/Fullfill` (thư mục chứa các thư mục ngày như `08-12-2026`). Chrome hỏi quyền xem file: bấm **Xem file**. App chỉ đọc, không sửa hay xoá file nào.
+4. App quét ngay thư mục của hôm nay, hôm qua và hôm kia (giờ Việt Nam). Bảng **Lô nạp** hiện mỗi Shop của mỗi ngày một dòng; bảng **Dòng fulfill** hiện mỗi áo một dòng (đơn bundle 2 áo thành 2 dòng). Thư mục cũ hơn bị bỏ qua.
+5. Bấm **Quét lại**: số dòng giữ nguyên, dòng tóm tắt báo "không đổi".
+6. Đóng tab rồi mở lại app: app tự quét, không cần bấm gì. Nếu Chrome đã quên quyền (thường sau khi tắt hẳn trình duyệt), app hiện nút **Cho phép đọc thư mục**; bấm rồi chọn **Cho phép**.
+7. Đơn chưa tải label (`labelDownloaded = false`) không có dòng; cột **Chưa có label** của lô ghi buyer của đơn đó. File `orders.json` hỏng hiện lỗi kèm tên file ở dòng của lô.
+8. Designer không thấy màn hình nạp; gọi thẳng `/api/imports` bị 403.
+
 ## Chạy trên máy
 
 Mở hai terminal. Terminal thứ nhất chạy API ở cổng 8787:

@@ -21,6 +21,13 @@ describe('authorize', () => {
     expect(authorize(fulfill, 'user')).toBeNull()
     expect(authorize(admin, 'admin')).toBeNull()
   })
+  it('nạp đơn: admin và người làm fulfill được, designer 403', () => {
+    expect(authorize(fulfill, 'fulfill')).toBeNull()
+    expect(authorize(admin, 'fulfill')).toBeNull()
+    expect(authorize({ role: 'designer', locked: false }, 'fulfill')).toMatchObject({ status: 403, code: 'FORBIDDEN' })
+    expect(authorize({ ...fulfill, locked: true }, 'fulfill')?.code).toBe('LOCKED')
+    expect(authorize(null, 'fulfill')?.status).toBe(401)
+  })
 })
 
 describe('roleOnLogin', () => {

@@ -1,0 +1,31 @@
+{
+  "extVersion": "1.4.4",
+  "shop": "danielle78999",
+  "exportedAt": "2026-12-08T07:40:53.830Z",
+  "orders": [
+    {
+      "buyer": "buyer_144_1",
+      "date": "2026-12-07",
+      "earning": 12,
+      "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/11/24/6b05a1de30122a10568ee6cc/m_6b05a24a221dcb4ea8acf399.jpeg",
+      "items": [
+        {
+          "title": "Neon Cryptid UFO T Shirt Black Paranormal Forest Graphic Top",
+          "size": "M",
+          "price": 15,
+          "image": "https://di2ponv0v5otw.cloudfront.net/posts/2026/11/24/6b05a1de30122a10568ee6cc/m_6b05a24a221dcb4ea8acf399.jpeg"
+        }
+      ],
+      "labelDownloaded": true,
+      "needsShip": false,
+      "orderId": "6b17608cd989608a633d943e",
+      "price": 15,
+      "shop": "danielle78999",
+      "size": "M",
+      "status": "Đã tải label 08-12",
+      "thanksMsg": "đã nhắn thanks",
+      "title": "Neon Cryptid UFO T Shirt Black Paranormal Forest Graphic Top",
+      "labelAt": 1796715056103
+    }
+  ]
+}

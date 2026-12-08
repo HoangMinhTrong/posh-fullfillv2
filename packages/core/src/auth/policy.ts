@@ -14,7 +14,8 @@ export interface Principal {
   locked: boolean
 }
 
-export type Need = 'user' | 'admin'
+/** `fulfill` = admin hoặc người làm fulfill (nạp đơn); designer không được. */
+export type Need = 'user' | 'fulfill' | 'admin'
 
 export interface Denial {
   status: 401 | 403 | 409
@@ -26,6 +27,7 @@ const DENY = {
   unauthenticated: { status: 401, code: 'UNAUTHENTICATED', message: 'Bạn chưa đăng nhập hoặc phiên đã hết hạn.' },
   locked: { status: 403, code: 'LOCKED', message: 'Tài khoản của bạn đã bị khoá. Liên hệ admin.' },
   forbidden: { status: 403, code: 'FORBIDDEN', message: 'Chỉ admin được làm việc này.' },
+  notFulfill: { status: 403, code: 'FORBIDDEN', message: 'Chỉ admin và người làm fulfill được nạp đơn.' },
   lastAdmin: { status: 409, code: 'LAST_ADMIN', message: 'Phải còn ít nhất một admin chưa bị khoá.' },
 } as const satisfies Record<string, Denial>
 
@@ -34,6 +36,7 @@ export function authorize(user: Principal | null, need: Need): Denial | null {
   if (!user) return DENY.unauthenticated
   if (user.locked) return DENY.locked
   if (need === 'admin' && user.role !== 'admin') return DENY.forbidden
+  if (need === 'fulfill' && user.role === 'designer') return DENY.notFulfill
   return null
 }
 

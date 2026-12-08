@@ -1,4 +1,4 @@
-import type { ColumnMap, CostEntry, GeneralSettings, Role, SheetFieldKey } from '@pf/core'
+import type { ColumnMap, CostEntry, GeneralSettings, Role, SheetFieldKey, SkippedOrder } from '@pf/core'
 
 export interface PublicUser {
   id: string
@@ -49,6 +49,54 @@ const send = (method: 'PUT' | 'POST', body: unknown): RequestInit => ({
 
 const S = '/api/admin/settings'
 
+export interface ImportBatch {
+  id: string
+  shop: string
+  /** `yyyy-mm-dd`. */
+  date: string
+  fileName: string
+  extVersion: string | null
+  error: string | null
+  skipped: SkippedOrder[]
+  orderCount: number
+  rowCount: number
+  importedBy: string
+  scannedBy: string
+  scannedAt: string
+}
+
+export interface ImportRow {
+  id: string
+  orderId: string
+  itemNo: number
+  itemCount: number
+  shop: string
+  date: string
+  buyer: string
+  title: string
+  size: string
+  price: string | null
+  earning: string | null
+  image: string | null
+  sides: number | null
+  createdBy: string
+}
+
+export interface ImportsView {
+  /** Ngày trong cửa sổ quét, mới nhất trước. */
+  window: string[]
+  batches: ImportBatch[]
+  rows: ImportRow[]
+}
+
+export interface ImportResult {
+  status: 'created' | 'updated' | 'unchanged' | 'error'
+  batchId: string
+  newOrders: number
+  newRows: number
+  error: string | null
+}
+
 export const api = {
   me: () => call<{ user: PublicUser }>('/api/me').then((r) => r.user),
   logout: () => call<void>('/api/auth/logout', { method: 'POST' }),
@@ -66,4 +114,6 @@ export const api = {
   columns: () => call<{ columns: ColumnMap; saved: boolean }>(`${S}/columns`),
   saveColumns: (columns: ColumnMap) => call<{ columns: ColumnMap; saved: boolean }>(`${S}/columns`, send('PUT', { columns })),
   checkColumns: (columns: ColumnMap) => call<ColumnCheck>(`${S}/columns/check`, send('POST', { columns })),
+  imports: () => call<ImportsView>('/api/imports'),
+  importFile: (file: { shop: string; date: string; fileName: string; content: string }) => call<ImportResult>('/api/imports', send('POST', file)),
 }
