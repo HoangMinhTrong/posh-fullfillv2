@@ -28,7 +28,8 @@ import type { AppEnv, Deps } from '../env.ts'
 import { fail, log } from '../errors.ts'
 
 type SettingKey = 'general' | 'column_map'
-type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
+export type DbOrTx = Db | Tx
 
 // ---------- input ----------
 
@@ -82,9 +83,9 @@ const invalid = (c: Context, message: string) => fail(c, 400, 'INVALID_INPUT', m
 // ---------- lưu ----------
 
 /** Khoá theo tên trong transaction, để hai admin lưu cùng lúc không ghi nhật ký sai giá trị cũ. */
-const lock = (tx: Tx, name: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${name}))`)
+export const lock = (tx: Tx, name: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtext(${name}))`)
 
-async function readSetting(db: Db | Tx, key: SettingKey) {
+export async function readSetting(db: Db | Tx, key: SettingKey) {
   const [row] = await db.select().from(appSettings).where(eq(appSettings.key, key))
   return row
 }
@@ -133,7 +134,7 @@ const byTypeThenSize = (a: CostEntry, b: CostEntry) =>
 /** Giá trong nhật ký là số JSON (5.49), không phải chuỗi: Drizzle đọc jsonb chuỗi "5.49" thành số, nên ghi số luôn cho nhất quán. */
 const asNumber = (v: unknown) => (v == null ? null : Number(v))
 
-async function readCosts(db: Db | Tx): Promise<CostEntry[]> {
+export async function readCosts(db: Db | Tx): Promise<CostEntry[]> {
   const rows = await db.select().from(costs)
   return rows.map((r) => ({ garmentType: r.garmentType, size: r.size, price: r.price })).sort(byTypeThenSize)
 }

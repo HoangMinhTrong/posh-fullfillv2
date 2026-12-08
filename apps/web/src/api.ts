@@ -1,4 +1,4 @@
-import type { ColumnMap, CostEntry, GeneralSettings, Role, SheetFieldKey, SkippedOrder } from '@pf/core'
+import type { ColumnMap, CostEntry, EditableField, GeneralSettings, MissingKey, Role, RowPatch, RowStatus, SheetFieldKey, SkippedOrder, Sources } from '@pf/core'
 
 export interface PublicUser {
   id: string
@@ -41,7 +41,7 @@ export interface ColumnCheck {
 /** Giá vốn khi gửi lên: giá là chuỗi người gõ, ví dụ "5,49". */
 export type CostInput = Omit<CostEntry, 'price'> & { price: string }
 
-const send = (method: 'PUT' | 'POST', body: unknown): RequestInit => ({
+const send = (method: 'PUT' | 'POST' | 'PATCH', body: unknown): RequestInit => ({
   method,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify(body),
@@ -60,6 +60,12 @@ export interface ImportBatch {
   skipped: SkippedOrder[]
   orderCount: number
   rowCount: number
+  /** Dòng nháp ghi sổ được ngay (cả đơn sẵn sàng). */
+  readyCount: number
+  /** Dòng chưa ghi sổ. */
+  draftCount: number
+  /** Lần ghi sổ hết dòng nháp của lô; null = còn dòng chưa ghi sổ. */
+  ledgeredAt: string | null
   labelCount: number
   /** Label có tên file không chứa mã đơn. */
   unmatchedLabels: string[]
@@ -82,10 +88,38 @@ export interface ImportRow {
   earning: string | null
   image: string | null
   sides: number | null
+  color: string
+  garmentType: string
+  printTech: string
+  designFront: string
+  designBack: string
+  /** Trống = dùng ảnh của đơn. */
+  mockupFront: string
+  mockupBack: string
+  variant: string
+  note: string
+  cost: string | null
+  sources: Sources
+  status: RowStatus
+  ledgeredBy: string | null
+  ledgeredAt: string | null
   /** Đơn tạo từ label lạc, chưa có trong orders.json. */
   placeholder: boolean
   createdBy: string
   label: RowLabel | null
+  /** Ô thiếu của dòng; rỗng = đủ ô. */
+  missing: MissingKey[]
+  /** Đơn bị giữ: ô thiếu gộp của mọi áo (bundle). */
+  orderMissing: MissingKey[]
+}
+
+export type RowValues = Pick<ImportRow, EditableField>
+
+export interface LedgerResult {
+  /** Số dòng vừa ghi sổ. */
+  ledgered: number
+  orders: number
+  held: { orderId: string; buyer: string; missing: MissingKey[] }[]
 }
 
 export type TrackingSource = 'auto' | 'manual'
@@ -177,5 +211,7 @@ export const api = {
       body: JSON.stringify({ tracking }),
     }),
   croppedUrl: (id: string) => `/api/labels/${id}/cropped`,
+  editRow: (id: string, patch: RowPatch) => call<{ row: RowValues }>(`/api/rows/${id}`, send('PATCH', patch)),
+  ledger: (batchIds: string[]) => call<LedgerResult>('/api/rows/ledger', send('POST', { batchIds })),
   importFile: (file: { shop: string; date: string; fileName: string; content: string }) => call<ImportResult>('/api/imports', send('POST', file)),
 }

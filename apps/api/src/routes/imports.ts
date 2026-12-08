@@ -9,7 +9,8 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv, Deps } from '../env.ts'
 import { fail, log } from '../errors.ts'
-import { labelsOfBatches, labelsOfOrders } from './labels.ts'
+import { labelByOrder, labelsOfBatches, labelsOfOrders } from './labels.ts'
+import { readiness, shopCodes } from './rows.ts'
 
 /** Nội dung `orders.json` lớn nhất nhận (khoảng 2.000 đơn). Vercel nhận thân request tới 4,5 MB. */
 const MAX_CONTENT = 3_000_000
@@ -121,20 +122,24 @@ export function importRoutes({ db }: Deps) {
                   .values(part)
                   .onConflictDoUpdate({
                     target: [fulfillmentRows.orderId, fulfillmentRows.itemNo],
+                    // INV-5: size, earning người đã nhập trên dòng trống thì giữ.
                     set: {
                       title: sql`excluded.title`,
-                      size: sql`excluded.size`,
+                      size: sql`case when fulfillment_rows.sources ? 'size' then fulfillment_rows.size else excluded.size end`,
                       price: sql`excluded.price`,
                       image: sql`excluded.image`,
                       imageBack: sql`excluded.image_back`,
                       sides: sql`excluded.sides`,
-                      earning: sql`excluded.earning`,
+                      earning: sql`case when fulfillment_rows.sources ? 'earning' then fulfillment_rows.earning else excluded.earning end`,
                     },
-                    setWhere: sql`fulfillment_rows.title = ''`,
+                    setWhere: sql`fulfillment_rows.title = '' and fulfillment_rows.status = 'draft'`,
                   })
                   .returning({ id: fulfillmentRows.id })
               ).length
           }
+
+          // E03-REQ-09: lô có dòng mới thì chưa ghi sổ hết.
+          if (newRows > 0) await tx.update(importBatches).set({ ledgeredAt: null }).where(eq(importBatches.id, batchId))
 
           // INV-6: một dòng nhật ký cho mỗi lần nạp có thay đổi.
           await tx.insert(auditLog).values({
@@ -186,6 +191,20 @@ async function readWindow(db: Db, window: string[]) {
       earning: fulfillmentRows.earning,
       image: fulfillmentRows.image,
       sides: fulfillmentRows.sides,
+      color: fulfillmentRows.color,
+      garmentType: fulfillmentRows.garmentType,
+      printTech: fulfillmentRows.printTech,
+      designFront: fulfillmentRows.designFront,
+      designBack: fulfillmentRows.designBack,
+      mockupFront: fulfillmentRows.mockupFront,
+      mockupBack: fulfillmentRows.mockupBack,
+      variant: fulfillmentRows.variant,
+      note: fulfillmentRows.note,
+      cost: fulfillmentRows.cost,
+      sources: fulfillmentRows.sources,
+      status: fulfillmentRows.status,
+      ledgeredBy: fulfillmentRows.ledgeredBy,
+      ledgeredAt: fulfillmentRows.ledgeredAt,
       placeholder: orders.placeholder,
       createdBy: fulfillmentRows.createdBy,
       createdAt: fulfillmentRows.createdAt,
@@ -206,14 +225,17 @@ async function readWindow(db: Db, window: string[]) {
     ? (await labelsOfOrders(db, orderIds)).filter((l) => !seen.has(l.id))
     : []
   // Một đơn một label (E01-REQ-20: bundle dùng chung label của đơn).
-  const byOrder = new Map<string, (typeof batchLabels)[number]>()
-  // INV-5: tracking người nhập thắng; cùng nguồn thì lấy bản cập nhật gần nhất.
-  const rank = (l: (typeof batchLabels)[number]) => (l.trackingSource === 'manual' ? 1 : 0)
-  for (const l of [...batchLabels, ...extra]) {
-    if (!l.orderId) continue
-    const cur = byOrder.get(l.orderId)
-    if (!cur || rank(l) > rank(cur) || (rank(l) === rank(cur) && cur.updatedAt < l.updatedAt)) byOrder.set(l.orderId, l)
+  const byOrder = labelByOrder([...batchLabels, ...extra])
+  // E03-REQ-05, 06: ô thiếu từng dòng; số dòng ghi sổ được của mỗi lô (cả đơn sẵn sàng).
+  const { missing, plan } = readiness(rows, byOrder, await shopCodes(db))
+  const readyRows = new Set(plan.ready.flatMap((o) => o.rowIds))
+  const readyCounts = new Map<string, number>()
+  const draftCounts = new Map<string, number>()
+  for (const r of rows) {
+    if (readyRows.has(r.id)) readyCounts.set(r.batchId, (readyCounts.get(r.batchId) ?? 0) + 1)
+    if (r.status === 'draft') draftCounts.set(r.batchId, (draftCounts.get(r.batchId) ?? 0) + 1)
   }
+  const heldOrders = new Map(plan.held.map((h) => [h.orderId, h.missing]))
   const labelView = (l: (typeof batchLabels)[number]) => ({ id: l.id, fileName: l.fileName, tracking: l.tracking, trackingSource: l.trackingSource, review: l.review })
 
   return {
@@ -230,6 +252,10 @@ async function readWindow(db: Db, window: string[]) {
         skipped: b.skipped,
         orderCount: orderCounts.get(b.id) ?? 0,
         rowCount: rowCounts.get(b.id) ?? 0,
+        /** Dòng nháp ghi sổ được ngay (E03-REQ-05, 06). */
+        readyCount: readyCounts.get(b.id) ?? 0,
+        draftCount: draftCounts.get(b.id) ?? 0,
+        ledgeredAt: b.ledgeredAt,
         labelCount: own.length,
         /** E01-REQ-21: label có tên file không chứa mã đơn, không gắn dòng nào. */
         unmatchedLabels: own.filter((l) => !l.orderId).map((l) => l.fileName),
@@ -238,9 +264,18 @@ async function readWindow(db: Db, window: string[]) {
         scannedAt: b.scannedAt,
       }
     }),
-    rows: rows.map(({ createdBy, batchId: _batchId, ...r }) => {
+    rows: rows.map(({ createdBy, ledgeredBy, batchId: _batchId, ...r }) => {
       const l = byOrder.get(r.orderId)
-      return { ...r, createdBy: name(createdBy), label: l ? labelView(l) : null }
+      return {
+        ...r,
+        createdBy: name(createdBy),
+        ledgeredBy: ledgeredBy ? name(ledgeredBy) : null,
+        label: l ? labelView(l) : null,
+        /** Ô thiếu của dòng (rỗng = dòng đủ ô). */
+        missing: missing.get(r.id) ?? [],
+        /** Ô thiếu gộp của đơn khi đơn bị giữ (bundle: áo khác thiếu, hoặc chưa nạp đủ áo) (INV-8). */
+        orderMissing: r.status === 'draft' ? (heldOrders.get(r.orderId) ?? []) : [],
+      }
     }),
     /** Để trình duyệt so SHA-256 và bỏ qua label không đổi (E01-REQ-22). */
     labels: batchLabels.map((l) => {

@@ -1,9 +1,22 @@
 // Trang chính: chọn thư mục `Fullfill` một lần, app tự quét và nạp đơn của 3 ngày gần nhất (E01-REQ-01..13, OKR-1),
 // rồi cắt label mới, đọc tracking và gửi lên server (E01-REQ-14..24).
-import { MAX_LABEL_PDF, dateToFolder, importWindow, normalizeTracking, scanRoot, type FoundFile } from '@pf/core'
+// Người điền ô thiếu của từng dòng và ghi sổ dòng sẵn sàng của mỗi lô (E03-REQ-01..09).
+import {
+  FIELD_LABEL,
+  GARMENT_TYPES,
+  MAX_LABEL_PDF,
+  MISSING_LABEL,
+  dateToFolder,
+  importWindow,
+  normalizeTracking,
+  scanRoot,
+  type EditableField,
+  type FoundFile,
+  type MissingKey,
+} from '@pf/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ApiError, api, type ImportBatch, type ImportResult, type ImportRow, type RowLabel } from './api.ts'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { ApiError, api, type ImportBatch, type ImportResult, type ImportRow, type LedgerResult, type RowLabel } from './api.ts'
 import { askPermission, asScanDir, folderPermission, folderSupported, pickFolder, savedFolder, type FsDirHandle } from './folder.ts'
 
 type Folder =
@@ -327,10 +340,36 @@ function FolderBar(p: {
   )
 }
 
+const missingText = (keys: readonly MissingKey[]) => keys.map((k) => MISSING_LABEL[k]).join(', ')
+
+/** Lời báo sau khi ghi sổ một lô: số dòng ghi được, đơn bị giữ và lý do. */
+function ledgerSummary(r: LedgerResult): string {
+  const done = r.ledgered > 0 ? `Đã ghi sổ ${r.ledgered} dòng (${r.orders} đơn).` : 'Không có dòng mới nào để ghi sổ.'
+  if (r.held.length === 0) return done
+  const held = r.held.map((h) => `${h.buyer || h.orderId} (thiếu ${missingText(h.missing)})`).join('; ')
+  return `${done} Giữ lại ${r.held.length} đơn: ${held}.`
+}
+
 function Batches({ batches }: { batches: ImportBatch[] }) {
+  const qc = useQueryClient()
+  const [result, setResult] = useState<{ batchId: string; text: string; error?: boolean } | null>(null)
+  const ledger = useMutation({
+    mutationFn: (batchId: string) => api.ledger([batchId]),
+    onSuccess: (r, batchId) => setResult({ batchId, text: ledgerSummary(r) }),
+    onError: (e, batchId) => setResult({ batchId, text: e.message, error: true }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['imports'] }),
+  })
+  const resultBatch = result && batches.find((b) => b.id === result.batchId)
   return (
     <section className="intake__part" aria-labelledby="batches-title">
       <h2 id="batches-title">Lô nạp</h2>
+      <div aria-live="polite">
+        {result && resultBatch && (
+          <p className={result.error ? 'notice' : 'intake__summary'} role={result.error ? 'alert' : undefined}>
+            {resultBatch.shop} · {dm(resultBatch.date)}: {result.text}
+          </p>
+        )}
+      </div>
       {batches.length === 0 ? (
         <p className="intake__empty">Chưa có lô nào của hôm nay, hôm qua hay hôm kia.</p>
       ) : (
@@ -345,6 +384,7 @@ function Batches({ batches }: { batches: ImportBatch[] }) {
               <th scope="col">Chưa có label</th>
               <th scope="col">Người nạp</th>
               <th scope="col">Quét lúc</th>
+              <th scope="col">Ghi sổ</th>
             </tr>
           </thead>
           <tbody>
@@ -392,6 +432,24 @@ function Batches({ batches }: { batches: ImportBatch[] }) {
                     {when(b.scannedAt)}
                   </time>
                 </td>
+                <td data-label="Ghi sổ">
+                  {b.rowCount === 0 ? null : b.draftCount === 0 ? (
+                    <span className="intake__muted">
+                      Đã ghi sổ hết{b.ledgeredAt && <> · <time dateTime={b.ledgeredAt}>{when(b.ledgeredAt)}</time></>}
+                    </span>
+                  ) : (
+                    <span className="ledger">
+                      <button
+                        className="btn btn--ink"
+                        disabled={b.readyCount === 0 || ledger.isPending}
+                        onClick={() => ledger.mutate(b.id)}
+                      >
+                        {ledger.isPending && ledger.variables === b.id ? 'Đang ghi sổ…' : `Ghi sổ (${b.readyCount} dòng sẵn sàng)`}
+                      </button>
+                      {b.draftCount > b.readyCount && <span className="intake__note">{b.draftCount - b.readyCount} dòng còn thiếu ô</span>}
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -418,6 +476,15 @@ async function downloadLabels(ids: string[]) {
 function Rows({ rows }: { rows: ImportRow[] }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const [downloading, setDownloading] = useState(false)
+  // Dòng đang mở phần design, mockup, ghi chú.
+  const [open, setOpen] = useState<Set<string>>(() => new Set())
+  const toggleOpen = (id: string) =>
+    setOpen((p) => {
+      const next = new Set(p)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   // Dòng đã biến mất (đổi cửa sổ ngày) thì bỏ khỏi lựa chọn.
   const chosen = useMemo(() => rows.filter((r) => picked.has(r.id)), [rows, picked])
   const labelIds = useMemo(() => [...new Set(chosen.flatMap((r) => (r.label ? [r.label.id] : [])))], [chosen])
@@ -453,6 +520,16 @@ function Rows({ rows }: { rows: ImportRow[] }) {
           {downloading ? 'Đang tải…' : `Tải label (${labelIds.length})`}
         </button>
       </div>
+      <datalist id="garment-types">
+        {GARMENT_TYPES.map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
+      <datalist id="print-techs">
+        {PRINT_TECHS.map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
       {rows.length === 0 ? (
         <p className="intake__empty">Chưa có dòng nào. Dòng hiện ở đây sau khi app quét được đơn đã tải label.</p>
       ) : (
@@ -464,61 +541,206 @@ function Rows({ rows }: { rows: ImportRow[] }) {
               </th>
               <th scope="col">Áo</th>
               <th scope="col">Size</th>
-              <th scope="col">Giá</th>
+              <th scope="col">Màu</th>
+              <th scope="col">Loại áo</th>
+              <th scope="col">Công nghệ in</th>
+              <th scope="col">Giá vốn</th>
               <th scope="col">Earning</th>
               <th scope="col">Buyer</th>
               <th scope="col">Tracking</th>
+              <th scope="col">Thiếu</th>
               <th scope="col">Shop</th>
-              <th scope="col">Người nạp</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} data-picked={picked.has(r.id)}>
-                <td className="intake__pick">
-                  <input
-                    type="checkbox"
-                    aria-label={`Chọn dòng ${r.title || r.orderId}`}
-                    checked={picked.has(r.id)}
-                    disabled={!r.label}
-                    onChange={() => toggle(r.id)}
-                  />
-                </td>
-                <td data-label="Áo">
-                  <span className="garment">
-                    {r.image ? <img className="garment__pic" src={r.image} alt="" width={40} height={40} loading="lazy" referrerPolicy="no-referrer" /> : <span className="garment__pic" />}
-                    <span className="garment__text">
-                      <span className="garment__title">{r.placeholder ? <span className="intake__muted">Label lạc: đơn chưa có trong orders.json</span> : r.title || 'Không có tên'}</span>
-                      <span className="garment__meta">
-                        {r.itemCount > 1 && `Bundle ${r.itemNo}/${r.itemCount} · `}
-                        {r.sides === 2 && '2 mặt · '}
-                        <span className="intake__num">{r.orderId}</span>
+              <Fragment key={r.id}>
+                <tr data-picked={picked.has(r.id)} data-ledgered={r.status === 'ledgered'}>
+                  <td className="intake__pick">
+                    <input
+                      type="checkbox"
+                      aria-label={`Chọn dòng ${r.title || r.orderId}`}
+                      checked={picked.has(r.id)}
+                      disabled={!r.label}
+                      onChange={() => toggle(r.id)}
+                    />
+                  </td>
+                  <td data-label="Áo">
+                    <span className="garment">
+                      {r.image ? <img className="garment__pic" src={r.image} alt="" width={40} height={40} loading="lazy" referrerPolicy="no-referrer" /> : <span className="garment__pic" />}
+                      <span className="garment__text">
+                        <span className="garment__title">{r.placeholder ? <span className="intake__muted">Label lạc: đơn chưa có trong orders.json</span> : r.title || 'Không có tên'}</span>
+                        <span className="garment__meta">
+                          {r.itemCount > 1 && `Bundle ${r.itemNo}/${r.itemCount} · `}
+                          {r.sides === 2 && '2 mặt · '}
+                          {r.price && `Giá ${usd(r.price)} · `}
+                          <span className="intake__num">{r.orderId}</span>
+                        </span>
+                        <button
+                          className="btn btn--text garment__more"
+                          aria-expanded={open.has(r.id)}
+                          aria-controls={`more-${r.id}`}
+                          onClick={() => toggleOpen(r.id)}
+                        >
+                          {open.has(r.id) ? 'Ẩn design, mockup' : 'Design, mockup, ghi chú'}
+                        </button>
                       </span>
                     </span>
-                  </span>
-                </td>
-                <td data-label="Size">{r.size}</td>
-                <td data-label="Giá" className="intake__num">
-                  {usd(r.price)}
-                </td>
-                <td data-label="Earning" className="intake__num">
-                  {usd(r.earning)}
-                </td>
-                <td data-label="Buyer">{r.buyer}</td>
-                <td data-label="Tracking">
-                  <TrackingCell label={r.label} />
-                </td>
-                <td data-label="Shop">
-                  {r.shop} <span className="intake__muted">· {dm(r.date)}</span>
-                </td>
-                <td data-label="Người nạp">{r.createdBy}</td>
-              </tr>
+                  </td>
+                  <td data-label="Size">
+                    <EditCell row={r} field="size" width="short" />
+                  </td>
+                  <td data-label="Màu">
+                    <EditCell row={r} field="color" />
+                  </td>
+                  <td data-label="Loại áo">
+                    <EditCell row={r} field="garmentType" list="garment-types" width="wide" />
+                  </td>
+                  <td data-label="Công nghệ in">
+                    <EditCell row={r} field="printTech" list="print-techs" width="short" />
+                  </td>
+                  <td data-label="Giá vốn">
+                    <EditCell row={r} field="cost" width="short" money />
+                  </td>
+                  <td data-label="Earning">
+                    <EditCell row={r} field="earning" width="short" money />
+                  </td>
+                  <td data-label="Buyer">{r.buyer}</td>
+                  <td data-label="Tracking">
+                    <TrackingCell label={r.label} />
+                  </td>
+                  <td data-label="Thiếu">
+                    <MissingCell row={r} />
+                  </td>
+                  <td data-label="Shop">
+                    {r.shop} <span className="intake__muted">· {dm(r.date)}</span>
+                    <span className="intake__note">Nạp: {r.createdBy}</span>
+                  </td>
+                </tr>
+                {open.has(r.id) && (
+                  <tr id={`more-${r.id}`} className="more" data-ledgered={r.status === 'ledgered'}>
+                    <td />
+                    <td colSpan={11}>
+                      <div className="more__grid">
+                        {(['designFront', 'designBack', 'mockupFront', 'mockupBack', 'variant', 'note'] as const).map((f) => (
+                          <label key={f} className="more__field">
+                            <span className="more__label">{FIELD_LABEL[f]}</span>
+                            <EditCell
+                              row={r}
+                              field={f}
+                              width="full"
+                              placeholder={f === 'mockupFront' && r.image ? 'Trống: dùng ảnh của đơn' : undefined}
+                              labelled
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             ))}
           </tbody>
         </table>
       )}
     </section>
   )
+}
+
+/** Gợi ý công nghệ in (app cũ): MK, OP, DTG. Người gõ được giá trị khác. */
+const PRINT_TECHS = ['MK', 'OP', 'DTG'] as const
+
+const SOURCE_TEXT = { nguoi: 'nhập tay', catalog: 'theo catalog', tu_dong: 'theo bảng giá' } as const
+
+/**
+ * E03-REQ-01: một ô sửa được. Lưu khi rời ô hoặc bấm Enter, chỉ khi giá trị đổi; Esc trả lại giá trị cũ.
+ * Dòng đã ghi sổ chỉ hiện giá trị (sửa sau ghi sổ thuộc story 3.3).
+ */
+function EditCell(p: {
+  row: ImportRow
+  field: EditableField
+  list?: string
+  width?: 'short' | 'wide' | 'full'
+  money?: boolean
+  placeholder?: string
+  /** Ô đã có nhãn hiện bên ngoài (`<label>` bọc ngoài). */
+  labelled?: boolean
+}) {
+  const { row, field } = p
+  const qc = useQueryClient()
+  const server = row[field] ?? ''
+  const [value, setValue] = useState(server)
+  const [error, setError] = useState<string | null>(null)
+  // Dữ liệu mới từ server (người khác sửa, tải lại) thay giá trị đang hiện.
+  useEffect(() => setValue(server), [server])
+  const save = useMutation({
+    mutationFn: (v: string) => api.editRow(row.id, { [field]: v }),
+    onSuccess: (data) => {
+      setError(null)
+      // Server chuẩn hoá ("13,6" → "13.60"): hiện đúng giá trị đã lưu.
+      setValue(data.row[field] ?? '')
+      return qc.invalidateQueries({ queryKey: ['imports'] })
+    },
+    onError: (e) => setError(e.message),
+  })
+  const source = row.sources[field]
+  if (row.status === 'ledgered')
+    return <span className={p.money ? 'intake__num' : undefined}>{p.money ? usd(row[field]) : server || <span className="intake__muted">—</span>}</span>
+
+  const commit = () => {
+    const next = value.trim()
+    if (next === server || save.isPending) return
+    save.mutate(next)
+  }
+  const id = `cell-${row.id}-${field}`
+  const missing = row.missing.includes(field as MissingKey)
+  return (
+    <span className={`cell cell--${p.width ?? 'mid'}`}>
+      <input
+        id={id}
+        className={`field cell__field${p.money ? ' intake__num' : ''}`}
+        aria-label={p.labelled ? undefined : `${FIELD_LABEL[field]} của ${row.title || row.orderId}`}
+        aria-invalid={!!error || missing}
+        aria-describedby={error ? `${id}-err` : undefined}
+        list={p.list}
+        inputMode={p.money ? 'decimal' : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={p.placeholder ?? (missing ? 'Thiếu' : '')}
+        value={value}
+        disabled={save.isPending}
+        onChange={(e) => {
+          setValue(e.target.value)
+          setError(null)
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit()
+          if (e.key === 'Escape') (setValue(server), setError(null))
+        }}
+      />
+      {source && source !== 'nguoi' && <span className="cell__src">{SOURCE_TEXT[source]}</span>}
+      {error && (
+        <span id={`${id}-err`} className="intake__error cell__error" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** E03-REQ-05, 06: ô còn thiếu của dòng; đơn bị giữ vì áo khác; hoặc đã ghi sổ. */
+function MissingCell({ row }: { row: ImportRow }) {
+  if (row.status === 'ledgered')
+    return (
+      <span className="ledger__done">
+        Đã ghi sổ
+        {row.ledgeredBy && <span className="intake__note">{row.ledgeredBy}{row.ledgeredAt && ` · ${when(row.ledgeredAt)}`}</span>}
+      </span>
+    )
+  if (row.missing.length > 0) return <span className="intake__flag">{missingText(row.missing)}</span>
+  if (row.orderMissing.length > 0) return <span className="intake__muted">Chờ đơn: thiếu {missingText(row.orderMissing)}</span>
+  return <span className="ledger__ready">Sẵn sàng</span>
 }
 
 /** Cờ "cần kiểm tra": chưa có tracking, hoặc máy cắt có lý do nghi ngờ mà chưa ai nhập tay xác nhận. */

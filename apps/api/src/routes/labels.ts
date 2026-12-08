@@ -9,6 +9,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv, Deps } from '../env.ts'
 import { fail, log } from '../errors.ts'
+import type { DbOrTx } from './settings.ts'
 
 /** Mỗi file PDF lớn nhất (`MAX_LABEL_PDF` của core, 2 MB): gốc + bản cắt + trường < 4,5 MB thân request của Vercel. */
 export const MAX_PDF = MAX_LABEL_PDF
@@ -194,11 +195,28 @@ const labelColumns = {
 }
 
 /** Label của các lô (không kèm byte), cho GET /api/imports. */
-export async function labelsOfBatches(db: Db, batchIds: string[]) {
+export async function labelsOfBatches(db: DbOrTx, batchIds: string[]) {
   return batchIds.length ? db.select(labelColumns).from(labels).where(inArray(labels.batchId, batchIds)) : []
 }
 
 /** Label của các đơn (không kèm byte). */
-export async function labelsOfOrders(db: Db, orderIds: string[]) {
+export async function labelsOfOrders(db: DbOrTx, orderIds: string[]) {
   return orderIds.length ? db.select(labelColumns).from(labels).where(inArray(labels.orderId, orderIds)) : []
+}
+
+export type LabelInfo = Awaited<ReturnType<typeof labelsOfOrders>>[number]
+
+/**
+ * Một đơn một label (E01-REQ-20: bundle dùng chung label của đơn). Một đơn có label ở nhiều lô thì
+ * INV-5: label có tracking người nhập thắng; cùng nguồn thì lấy bản cập nhật gần nhất.
+ */
+export function labelByOrder(list: readonly LabelInfo[]): Map<string, LabelInfo> {
+  const byOrder = new Map<string, LabelInfo>()
+  const rank = (l: LabelInfo) => (l.trackingSource === 'manual' ? 1 : 0)
+  for (const l of list) {
+    if (!l.orderId) continue
+    const cur = byOrder.get(l.orderId)
+    if (!cur || rank(l) > rank(cur) || (rank(l) === rank(cur) && cur.updatedAt < l.updatedAt)) byOrder.set(l.orderId, l)
+  }
+  return byOrder
 }

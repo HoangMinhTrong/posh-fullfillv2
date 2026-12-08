@@ -1,4 +1,4 @@
-import { ROLES } from '@pf/core'
+import { ROLES, type Sources } from '@pf/core'
 import { sql } from 'drizzle-orm'
 import { boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 import { uuidv7 } from 'uuidv7'
@@ -93,6 +93,8 @@ export const importBatches = pgTable(
       .notNull()
       .references(() => users.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Lần ghi sổ dòng nháp cuối cùng của lô (E03-REQ-09, OKR-1); null = còn dòng chưa ghi sổ. */
+    ledgeredAt: timestamp('ledgered_at', { withTimezone: true }),
   },
   (t) => [unique('import_batches_shop_date_key').on(t.shop, t.batchDate)],
 ).enableRLS()
@@ -141,12 +143,59 @@ export const fulfillmentRows = pgTable(
     sides: smallint('sides'),
     /** Tiền về của cả đơn, chỉ ở dòng 1 của bundle. */
     earning: numeric('earning', { precision: 10, scale: 2 }),
+    // Ô người điền (E03-REQ-01). Chuỗi rỗng = chưa có.
+    color: text('color').notNull().default(''),
+    garmentType: text('garment_type').notNull().default(''),
+    printTech: text('print_tech').notNull().default(''),
+    designFront: text('design_front').notNull().default(''),
+    designBack: text('design_back').notNull().default(''),
+    /** Trống thì hiển thị và ghi sheet dùng ảnh của đơn (`image`). */
+    mockupFront: text('mockup_front').notNull().default(''),
+    mockupBack: text('mockup_back').notNull().default(''),
+    variant: text('variant').notNull().default(''),
+    note: text('note').notNull().default(''),
+    /** Giá vốn USD (E03-REQ-04). */
+    cost: numeric('cost', { precision: 10, scale: 2 }),
+    /** Nguồn từng ô: trường → `nguoi` | `catalog` | `tu_dong` (AD-11). Trường không có = chưa ai đặt. */
+    sources: jsonb('sources').$type<Sources>().notNull().default({}),
+    /** `draft` = đang điền; `ledgered` = đã ghi sổ, không sửa ở đây nữa (E03-REQ-07, 08). */
+    status: text('status').$type<'draft' | 'ledgered'>().notNull().default('draft'),
+    ledgeredBy: uuid('ledgered_by').references(() => users.id),
+    ledgeredAt: timestamp('ledgered_at', { withTimezone: true }),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique('fulfillment_rows_order_item_key').on(t.orderId, t.itemNo), check('fulfillment_rows_item_no_positive', sql`${t.itemNo} >= 1`)],
+  (t) => [
+    unique('fulfillment_rows_order_item_key').on(t.orderId, t.itemNo),
+    check('fulfillment_rows_item_no_positive', sql`${t.itemNo} >= 1`),
+    check('fulfillment_rows_status_check', sql`${t.status} in ('draft', 'ledgered')`),
+    check('fulfillment_rows_cost_nonnegative', sql`${t.cost} >= 0`),
+  ],
+).enableRLS()
+
+/**
+ * Outbox (AD-7): một việc đồng bộ Google cho mỗi đơn ghi sổ (bundle ghi liền, gộp ô).
+ * Khoá (order_id, kind): ghi sổ lại không thêm việc thứ hai (E03-REQ-08). Worker (story 3.2) xử lý.
+ */
+export const outboxJobs = pgTable(
+  'outbox_jobs',
+  {
+    id: uuid('id').primaryKey().$defaultFn(() => uuidv7()),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => orders.orderId),
+    kind: text('kind').notNull(),
+    status: text('status').$type<'pending' | 'done' | 'failed'>().notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    lastError: text('last_error'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('outbox_jobs_order_kind_key').on(t.orderId, t.kind), check('outbox_jobs_status_check', sql`${t.status} in ('pending', 'done', 'failed')`)],
 ).enableRLS()
 
 /** File PDF lưu nguyên byte. pg trả `Buffer`, PGlite trả `Uint8Array`: cả hai là `Uint8Array`. */

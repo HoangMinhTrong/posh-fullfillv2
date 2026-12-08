@@ -29,6 +29,13 @@
       "when": 1796731345211,
       "tag": "0003_label_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796732954441,
+      "tag": "0004_ledger_outbox",
+      "breakpoints": true
     }
   ]
 }

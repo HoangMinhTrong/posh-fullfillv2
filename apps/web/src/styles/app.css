@@ -293,7 +293,7 @@
 
 /* ---------- intake (nạp đơn) ---------- */
 
-.intake { max-width: 80rem; }
+.intake { max-width: 100rem; }
 .folder {
   display: flex;
   flex-wrap: wrap;
@@ -343,3 +343,22 @@
 .track__field { width: 15rem; font-family: var(--font-outlier); font-variant-numeric: tabular-nums; }
 .track__error { flex-basis: 100%; font-size: var(--text-sm); }
 .track__edit { min-height: var(--control-h); padding-inline: 0; }
+
+/* ---------- ô sửa, ô thiếu, ghi sổ (E03) ---------- */
+.cell { display: grid; gap: var(--space-3xs); justify-items: start; }
+.cell__field { width: 9rem; min-width: 0; }
+.cell--short .cell__field { width: 5.5rem; }
+.cell--wide .cell__field { width: 13rem; }
+.cell--full, .cell--full .cell__field { width: 100%; }
+.cell__field::placeholder { color: var(--color-muted); }
+.cell__src { color: var(--color-muted); font-size: var(--text-sm); }
+.cell__error { max-width: 16rem; font-size: var(--text-sm); }
+.garment__more { justify-self: start; min-height: var(--control-h); padding-inline: 0; font-size: var(--text-sm); }
+.more td { background: var(--color-paper-2); }
+.more__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: var(--space-sm) var(--space-md); }
+.more__field { display: grid; gap: var(--space-3xs); }
+.more__label { color: var(--color-muted); font-size: var(--text-sm); }
+.intake__table tr[data-ledgered="true"] td { color: var(--color-ink-2); }
+.ledger { display: grid; gap: var(--space-3xs); justify-items: start; }
+.ledger__done { color: var(--color-success); font-weight: 500; }
+.ledger__ready { color: var(--color-success); font-size: var(--text-sm); }

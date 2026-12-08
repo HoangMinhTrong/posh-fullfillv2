@@ -1,0 +1,59 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Người điền ô thiếu và ghi sổ dòng sẵn sàng"
+description = "Trên bảng làm việc, người làm fulfill sửa các ô thiếu của dòng (màu, loại, công nghệ in, design, mockup, giá vốn…), thấy dòng nào sẵn sàng, rồi ghi sổ; sổ có trạng thái, nhật ký và việc đồng bộ trong outbox."
+verify = "Lô thật 08-12-2026: điền tay ô thiếu, ghi sổ; bundle thiếu một áo bị giữ cả đơn; bấm ghi sổ lần hai không thêm việc outbox nào."
+covers = ["E03-REQ-01", "E03-REQ-02", "E03-REQ-03", "E03-REQ-04", "E03-REQ-05", "E03-REQ-06", "E03-REQ-07", "E03-REQ-08", "E03-REQ-09", "E03-REQ-30"]
+okrs = ["OKR-1", "OKR-6"]
+invariants = ["INV-2", "INV-5", "INV-6", "INV-8"]
+context = ["_bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md", "_bmad-output/initiative-posh-fulfill-v2/analysis/phan-tich-app-cu.md"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Worker đồng bộ tải label lên Drive"
+description = "Worker xử lý outbox mỗi phút và ngay sau ghi sổ, bằng token của người ghi sổ; tải label đã cắt vào thư mục ngày và bản gốc vào goc/, không tải trùng, thử lại khi lỗi, hiện trạng thái đồng bộ từng dòng."
+verify = "Ghi sổ 5 đơn thật: Drive có 5 label đã cắt trong dd/mm/yyyy và 5 bản gốc trong goc/; chạy worker lần hai không thêm file nào."
+covers = ["E03-REQ-10", "E03-REQ-11", "E03-REQ-12", "E03-REQ-13", "E03-REQ-14", "E03-REQ-15", "E03-REQ-16", "E03-REQ-30"]
+okrs = ["OKR-4", "OKR-6"]
+invariants = ["INV-6", "INV-11"]
+context = ["_bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md"]
+after = [1]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Worker ghi dòng ra sheet Team theo tên cột"
+description = "Worker ghi mỗi dòng đã ghi sổ ra sheet Team theo Ánh xạ cột, đúng định dạng team ghi tay, gộp ô bundle, gắn pf_row_id để ghi lại không trùng; thiếu cột thì dừng và báo."
+verify = "Ghi 50 dòng thật có bundle vào bản sao sheet Team: từng ô giống dòng team ghi tay; ghi lại cùng lô không ra dòng mới; đổi chỗ hai cột vẫn ghi đúng."
+covers = ["E03-REQ-17", "E03-REQ-18", "E03-REQ-19", "E03-REQ-20", "E03-REQ-21", "E03-REQ-22", "E03-REQ-23", "E03-REQ-24", "E03-REQ-25", "E03-REQ-30"]
+okrs = ["OKR-4", "OKR-5", "OKR-6"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-8", "INV-9"]
+context = ["_bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md", "_bmad-output/initiative-posh-fulfill-v2/analysis/phan-tich-app-cu.md"]
+after = [2]
+hitl = true
+risk = "high"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Đối chiếu sổ với sheet Team, sheet thắng"
+description = "Mỗi 5 phút worker đọc lại các dòng đã đồng bộ trong 60 ngày; ô người sửa trên sheet được lấy về app; dòng mất trên sheet bị đánh dấu lệch; admin thấy số lệch, việc lỗi, lô chưa ghi sổ."
+verify = "Sửa tay một ô Màu trên bản sao sheet: trong 5 phút app có giá trị đó, nguồn người, nhật ký ghi lại; xoá một dòng sheet: app báo lệch."
+covers = ["E03-REQ-26", "E03-REQ-27", "E03-REQ-28", "E03-REQ-29", "E03-REQ-30"]
+okrs = ["OKR-4", "OKR-6"]
+invariants = ["INV-6", "INV-12"]
+context = ["_bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md"]
+after = [3]
+hitl = false
+risk = "medium"
+refine = true
