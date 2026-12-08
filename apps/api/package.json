@@ -1,0 +1,15 @@
+{
+  "name": "@pf/api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/dev.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@pf/core": "*",
+    "@pf/db": "*",
+    "hono": "^5.0.0",
+    "zod": "^4.6.7"
+  }
+}
