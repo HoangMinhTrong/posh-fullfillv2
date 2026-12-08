@@ -76,6 +76,12 @@ Thấy dòng "Đã chạy migration" là xong. Mỗi lần có migration mới, 
 2. Một thành viên trong Test users đăng nhập. Admin thấy người đó với vai trò "Người làm fulfill".
 3. Admin bấm **Khoá** người đó. Thành viên tải lại trang và thấy "Tài khoản đã bị khoá".
 4. Một email không có trong Test users bị Google chặn ("Access blocked"). Trang đăng nhập của app có dòng nhắc nhờ admin thêm email.
+5. Chạy `npm run db:migrate` sau khi cập nhật bản có tab **Cài đặt** (migration `0001_settings_costs` tạo bảng `app_settings` và `costs`).
+6. Admin mở tab **Cài đặt**. Phần **Cài đặt chung** hiện giá trị app cũ: Team "Trọng", Shop `danielle78999` → DE40, `trudismith965` → HT22, tab "Team Trọng", hai thư mục Drive, kèm dòng "Chưa lưu lần nào". Bấm **Lưu cài đặt chung** một lần.
+7. Phần **Giá vốn**: nhập giá theo loại áo + size (gõ `5,49` được), bấm **Lưu giá vốn**, tải lại trang thấy `5,49`.
+8. Phần **Ánh xạ cột**: bấm **Kiểm với sheet Team**. Thấy "Đủ cột" là xong. Nếu thấy "thiếu" một cột, sửa tên cột cho khớp dòng 1 của sheet, kiểm lại, rồi bấm **Lưu ánh xạ**. Nút kiểm chỉ đọc dòng 1, không sửa gì trong sheet.
+9. Nếu kiểm báo "Quyền Google … hết hạn", đăng xuất rồi đăng nhập lại. Nếu báo không có quyền xem sheet, nhờ chủ sheet chia sẻ quyền cho email admin.
+10. Người làm fulfill không thấy tab **Cài đặt**; gọi thẳng `/api/admin/settings/*` bị 403.
 
 ## Chạy trên máy
 

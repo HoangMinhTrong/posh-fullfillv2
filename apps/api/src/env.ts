@@ -1,4 +1,5 @@
 import type { Db, User } from '@pf/db'
+import type { SheetsReader } from './adapters/sheets.ts'
 import type { GoogleOAuth } from './auth/google.ts'
 
 export interface AppConfig {
@@ -12,6 +13,7 @@ export interface AppConfig {
 export interface Deps {
   db: Db
   google: GoogleOAuth
+  sheets: SheetsReader
   config: AppConfig
 }
 

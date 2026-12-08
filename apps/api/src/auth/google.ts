@@ -20,6 +20,16 @@ export interface GoogleIdentity {
 export interface GoogleOAuth {
   authUrl(state: string, redirectUri: string): string
   exchangeCode(code: string, redirectUri: string): Promise<GoogleIdentity>
+  /** Đổi refresh token → access token. Token bị thu hồi hoặc hết hạn → `GoogleAuthError`. */
+  accessToken(refreshToken: string): Promise<string>
+}
+
+/** Refresh token không còn dùng được (hết hạn 7 ngày ở chế độ Testing, bị thu hồi): người dùng cần đăng nhập lại. */
+export class GoogleAuthError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'GoogleAuthError'
+  }
 }
 
 export function googleOAuth(clientId: string, clientSecret: string): GoogleOAuth {
@@ -67,6 +77,23 @@ export function googleOAuth(clientId: string, clientSecret: string): GoogleOAuth
         refreshToken: body.refresh_token,
         scope: body.scope ?? '',
       }
+    },
+    async accessToken(refreshToken) {
+      const res = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          refresh_token: refreshToken,
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: 'refresh_token',
+        }),
+      })
+      const body = (await res.json().catch(() => ({}))) as { access_token?: string; error?: string }
+      // Chỉ invalid_grant (token hết hạn hoặc bị thu hồi) cần đăng nhập lại. invalid_client (cấu hình server sai), mạng, 5xx: lỗi thường.
+      if (body.error === 'invalid_grant') throw new GoogleAuthError(`Google refresh ${body.error ?? res.status}`)
+      if (!res.ok || !body.access_token) throw new Error(`Google token endpoint ${res.status}`)
+      return body.access_token
     },
   }
 }

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ApiError, api } from './api.ts'
 import { LoginPage } from './LoginPage.tsx'
+import { SettingsPage } from './SettingsPage.tsx'
 import { UsersPage } from './UsersPage.tsx'
 
 export function App() {
@@ -18,26 +19,33 @@ export function App() {
 
 function Shell({ user }: { user: NonNullable<Awaited<ReturnType<typeof api.me>>> }) {
   const qc = useQueryClient()
-  const [tab, setTab] = useState<'home' | 'users'>('home')
+  const [tab, setTab] = useState<'home' | 'users' | 'settings'>('home')
   const logout = async () => {
     await api.logout()
     qc.clear()
     location.href = '/'
   }
-  const onUsers = tab === 'users' && user.role === 'admin'
+  const isAdmin = user.role === 'admin'
+  const onUsers = tab === 'users' && isAdmin
+  const onSettings = tab === 'settings' && isAdmin
   return (
     <>
       <header className="bar">
         <div className="container bar__in">
           <span className="bar__mark">Posh Fulfill</span>
           <nav className="bar__nav" aria-label="Chính">
-            <button className="bar__link" aria-current={!onUsers ? 'page' : undefined} onClick={() => setTab('home')}>
+            <button className="bar__link" aria-current={!onUsers && !onSettings ? 'page' : undefined} onClick={() => setTab('home')}>
               Trang chính
             </button>
-            {user.role === 'admin' && (
-              <button className="bar__link" aria-current={onUsers ? 'page' : undefined} onClick={() => setTab('users')}>
-                Người dùng
-              </button>
+            {isAdmin && (
+              <>
+                <button className="bar__link" aria-current={onUsers ? 'page' : undefined} onClick={() => setTab('users')}>
+                  Người dùng
+                </button>
+                <button className="bar__link" aria-current={onSettings ? 'page' : undefined} onClick={() => setTab('settings')}>
+                  Cài đặt
+                </button>
+              </>
             )}
           </nav>
           <div className="bar__account">
@@ -54,6 +62,8 @@ function Shell({ user }: { user: NonNullable<Awaited<ReturnType<typeof api.me>>>
       <main className="container screen">
         {onUsers ? (
           <UsersPage meId={user.id} />
+        ) : onSettings ? (
+          <SettingsPage />
         ) : (
           <section className="today">
             <div className="screen__head">

@@ -1,4 +1,4 @@
-import type { Role } from '@pf/core'
+import type { ColumnMap, CostEntry, GeneralSettings, Role, SheetFieldKey } from '@pf/core'
 
 export interface PublicUser {
   id: string
@@ -28,6 +28,27 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+export interface ColumnCheck {
+  sheetId: string
+  tabName: string
+  header: string[]
+  /** Trường → chỉ số cột (0 = A) trong dòng tiêu đề. */
+  index: Partial<Record<SheetFieldKey, number>>
+  /** Tên tiêu đề không có trong sheet. */
+  missing: string[]
+}
+
+/** Giá vốn khi gửi lên: giá là chuỗi người gõ, ví dụ "5,49". */
+export type CostInput = Omit<CostEntry, 'price'> & { price: string }
+
+const send = (method: 'PUT' | 'POST', body: unknown): RequestInit => ({
+  method,
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+const S = '/api/admin/settings'
+
 export const api = {
   me: () => call<{ user: PublicUser }>('/api/me').then((r) => r.user),
   logout: () => call<void>('/api/auth/logout', { method: 'POST' }),
@@ -38,4 +59,11 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(patch),
     }).then((r) => r.user),
+  general: () => call<{ general: GeneralSettings; saved: boolean }>(`${S}/general`),
+  saveGeneral: (general: GeneralSettings) => call<{ general: GeneralSettings; saved: boolean }>(`${S}/general`, send('PUT', general)),
+  costs: () => call<{ costs: CostEntry[] }>(`${S}/costs`).then((r) => r.costs),
+  saveCosts: (costs: CostInput[]) => call<{ costs: CostEntry[] }>(`${S}/costs`, send('PUT', { costs })).then((r) => r.costs),
+  columns: () => call<{ columns: ColumnMap; saved: boolean }>(`${S}/columns`),
+  saveColumns: (columns: ColumnMap) => call<{ columns: ColumnMap; saved: boolean }>(`${S}/columns`, send('PUT', { columns })),
+  checkColumns: (columns: ColumnMap) => call<ColumnCheck>(`${S}/columns/check`, send('POST', { columns })),
 }

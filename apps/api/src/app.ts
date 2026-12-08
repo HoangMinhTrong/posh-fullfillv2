@@ -4,6 +4,7 @@ import type { AppEnv, Deps } from './env.ts'
 import { fail, log } from './errors.ts'
 import { adminRoutes, publicUser } from './routes/admin.ts'
 import { authRoutes } from './routes/auth.ts'
+import { settingsRoutes } from './routes/settings.ts'
 
 export function createApp(deps: Deps) {
   const app = new Hono<AppEnv>().basePath('/api')
@@ -16,6 +17,7 @@ export function createApp(deps: Deps) {
   app.use('/admin/*', guard(deps, 'admin'))
   app.get('/me', (c) => c.json({ user: publicUser(c.get('user')) }))
   app.route('/admin', adminRoutes(deps))
+  app.route('/admin/settings', settingsRoutes(deps))
 
   app.notFound((c) => fail(c, 404, 'NOT_FOUND', 'Không có đường dẫn này.'))
   app.onError((err, c) => {
