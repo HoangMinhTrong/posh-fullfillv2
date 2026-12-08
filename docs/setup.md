@@ -11,7 +11,7 @@ Các bước dưới đây do người có quyền admin làm một lần. Khôn
 
 1. Vào Google Cloud Console, chọn project `posh-fulfill`, mở **APIs & Services → Credentials** và mở OAuth client đang dùng.
 2. Ở **Authorized redirect URIs**, **thêm** hai dòng sau. Không xoá dòng nào đang có.
-   - `https://<tên-app>.vercel.app/api/auth/google/callback` (địa chỉ Vercel ở bước 4)
+   - `https://posh-fulfill-v2.vercel.app/api/auth/google/callback`
    - `http://localhost:5173/api/auth/google/callback` (để chạy trên máy)
 3. Chép **Client ID** và **Client secret**. Nếu chưa có secret, bấm **Add secret**; secret cũ vẫn dùng được.
 4. Kiểm **OAuth consent screen**: project vẫn ở chế độ **Testing**, và mỗi thành viên có trong **Test users**.
@@ -29,30 +29,36 @@ Chạy hai lần. Lần đầu lấy `PF_SESSION_SECRET`, lần sau lấy `PF_TO
 
 ## 4. Deploy lên Vercel
 
-1. Đẩy repo lên GitHub (repo riêng tư), rồi trên Vercel bấm **Add New → Project** và chọn repo. Không cần đổi gì: `vercel.json` đã đặt lệnh build.
-2. Ở **Settings → Environment Variables**, đặt các biến sau cho **Production** và **Preview**:
+Project Vercel `posh-fulfill-v2` (tách riêng project `posh-fulfill` của app cũ) đã tạo và nối với repo bằng Vercel CLI. Địa chỉ: <https://posh-fulfill-v2.vercel.app>.
+
+1. Điền trong file `.env` ở thư mục repo bốn dòng còn trống: `DATABASE_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PF_ADMIN_EMAIL`. `APP_URL`, `PF_SESSION_SECRET` và `PF_TOKEN_KEY` đã điền sẵn.
+2. Đẩy biến lên Vercel và deploy lại:
+
+```bash
+bash scripts/push-env.sh
+```
+
+Các lần deploy sau, chỉ cần chạy:
+
+```bash
+vercel deploy --prod
+```
+
+Bảng biến môi trường:
 
 | Biến | Giá trị |
 |---|---|
 | `DATABASE_URL` | chuỗi ở bước 1 |
 | `GOOGLE_CLIENT_ID` | bước 2 |
 | `GOOGLE_CLIENT_SECRET` | bước 2 |
-| `APP_URL` | `https://<tên-app>.vercel.app`, không có `/` cuối |
+| `APP_URL` | `https://posh-fulfill-v2.vercel.app`, không có `/` cuối |
 | `PF_ADMIN_EMAIL` | email Google của admin đầu tiên |
 | `PF_SESSION_SECRET` | bước 3 |
 | `PF_TOKEN_KEY` | bước 3 |
 
-3. Bấm **Redeploy** để bản build nhận biến mới.
-
 ## 5. Tạo bảng trong DB
 
-Trên máy, ở thư mục repo:
-
-```bash
-cp .env.example .env
-```
-
-Điền `.env` bằng các giá trị ở trên, rồi chạy:
+Sau khi `.env` đã đủ giá trị (bước 4), chạy trên máy:
 
 ```bash
 npm install
