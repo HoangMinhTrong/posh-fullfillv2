@@ -5,6 +5,7 @@ import { fail, log } from './errors.ts'
 import { adminRoutes, publicUser } from './routes/admin.ts'
 import { authRoutes } from './routes/auth.ts'
 import { importRoutes } from './routes/imports.ts'
+import { jobRoutes } from './routes/jobs.ts'
 import { labelRoutes } from './routes/labels.ts'
 import { rowRoutes } from './routes/rows.ts'
 import { settingsRoutes } from './routes/settings.ts'
@@ -14,6 +15,8 @@ export function createApp(deps: Deps) {
 
   app.get('/health', (c) => c.json({ ok: true }))
   app.route('/auth', authRoutes(deps))
+  // Lịch chạy (pg_cron): khoá bí mật thay cho phiên đăng nhập, kiểm trong route.
+  app.route('/jobs', jobRoutes(deps))
 
   // Mọi route bên dưới cần phiên hợp lệ; /admin cần thêm vai trò admin.
   app.use('/me', guard(deps, 'user'))

@@ -177,7 +177,8 @@ export const fulfillmentRows = pgTable(
 
 /**
  * Outbox (AD-7): một việc đồng bộ Google cho mỗi đơn ghi sổ (bundle ghi liền, gộp ô).
- * Khoá (order_id, kind): ghi sổ lại không thêm việc thứ hai (E03-REQ-08). Worker (story 3.2) xử lý.
+ * Khoá (order_id, kind): ghi sổ lại không thêm việc thứ hai (E03-REQ-08). Worker `jobs/sync.ts` xử lý (story 3.2).
+ * Việc không bao giờ bị xoá: lỗi thì hẹn `next_attempt_at`, quá 8 lần thì `failed`.
  */
 export const outboxJobs = pgTable(
   'outbox_jobs',
@@ -189,11 +190,20 @@ export const outboxJobs = pgTable(
     kind: text('kind').notNull(),
     status: text('status').$type<'pending' | 'done' | 'failed'>().notNull().default('pending'),
     attempts: integer('attempts').notNull().default(0),
+    /** Lời báo tiếng Việt của lần lỗi gần nhất. */
     lastError: text('last_error'),
+    /** `relogin` | `no_access` | `not_found` | `unavailable`; null = chưa lỗi. */
+    lastErrorCode: text('last_error_code'),
+    /** Lần chạy sớm nhất (thử lại sau lỗi). */
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    /** Worker đang giữ việc tới lúc này; quá hạn (worker chết) thì việc tự mở lại. */
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    /** Người ghi sổ: worker gọi Google bằng token của người này (AD-6). */
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique('outbox_jobs_order_kind_key').on(t.orderId, t.kind), check('outbox_jobs_status_check', sql`${t.status} in ('pending', 'done', 'failed')`)],
 ).enableRLS()
@@ -208,7 +218,7 @@ const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
  * Label: một file PDF trong thư mục `<ngày>/<shop>` (E01-REQ-14..24). Khoá (lô, tên file).
  * Gắn với đơn qua `order_id` (không qua dòng): bundle nhiều áo dùng chung một label (E01-REQ-20).
  * `original` giữ nguyên byte file gốc (INV-11), `cropped` là bản 4×6. Quyết định 2026-12-08: lưu trong Postgres
- * tới khi E03 đưa lên Drive rồi xoá byte (lệch AD-12).
+ * (lệch AD-12). Worker đồng bộ (story 3.2) tải lên Drive và ghi `drive_*`; chưa xoá byte.
  */
 export const labels = pgTable(
   'labels',
@@ -229,6 +239,11 @@ export const labels = pgTable(
     review: text('review').notNull().default(''),
     original: bytea('original').notNull(),
     cropped: bytea('cropped').notNull(),
+    /** Bản cắt trên Drive (thư mục `dd/mm/yyyy`); null = chưa tải lên (E03-REQ-13, 15). */
+    driveFileId: text('drive_file_id'),
+    driveLink: text('drive_link'),
+    /** Bản gốc trên Drive (thư mục `goc/` của ngày) (INV-11). */
+    driveOriginalId: text('drive_original_id'),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),

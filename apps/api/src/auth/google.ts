@@ -21,7 +21,7 @@ export interface GoogleOAuth {
   authUrl(state: string, redirectUri: string): string
   exchangeCode(code: string, redirectUri: string): Promise<GoogleIdentity>
   /** Đổi refresh token → access token. Token bị thu hồi hoặc hết hạn → `GoogleAuthError`. */
-  accessToken(refreshToken: string): Promise<string>
+  accessToken(refreshToken: string, signal?: AbortSignal): Promise<string>
 }
 
 /** Refresh token không còn dùng được (hết hạn 7 ngày ở chế độ Testing, bị thu hồi): người dùng cần đăng nhập lại. */
@@ -78,8 +78,9 @@ export function googleOAuth(clientId: string, clientSecret: string): GoogleOAuth
         scope: body.scope ?? '',
       }
     },
-    async accessToken(refreshToken) {
+    async accessToken(refreshToken, signal) {
       const res = await fetch('https://oauth2.googleapis.com/token', {
+        signal,
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({

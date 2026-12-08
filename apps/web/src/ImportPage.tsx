@@ -16,7 +16,7 @@ import {
 } from '@pf/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { ApiError, api, type ImportBatch, type ImportResult, type ImportRow, type LedgerResult, type RowLabel } from './api.ts'
+import { ApiError, api, type ImportBatch, type ImportResult, type ImportRow, type LedgerResult, type RowLabel, type RowSync } from './api.ts'
 import { askPermission, asScanDir, folderPermission, folderSupported, pickFolder, savedFolder, type FsDirHandle } from './folder.ts'
 
 type Folder =
@@ -133,7 +133,12 @@ async function sendLabels(files: FoundFile[], onProgress: (text: string) => void
 
 export function ImportPage() {
   const qc = useQueryClient()
-  const view = useQuery({ queryKey: ['imports'], queryFn: api.imports })
+  const view = useQuery({
+    queryKey: ['imports'],
+    queryFn: api.imports,
+    // Lịch mỗi phút có thể đang giữ việc đồng bộ: tải lại tới khi hết dòng đang chờ.
+    refetchInterval: (q) => (q.state.data?.rows.some((r) => r.sync?.state === 'pending') ? 15_000 : false),
+  })
   const [folder, setFolder] = useState<Folder>(() => (folderSupported() ? { kind: 'loading' } : { kind: 'unsupported' }))
   const [scan, setScan] = useState<ScanState>({ running: false })
   const autoScanned = useRef(false)
@@ -350,12 +355,24 @@ function ledgerSummary(r: LedgerResult): string {
   return `${done} Giữ lại ${r.held.length} đơn: ${held}.`
 }
 
+/** E03-REQ-10: sau ghi sổ, chạy đồng bộ việc của mình tới khi hết việc đến hạn. Lỗi mạng thì thôi: lịch mỗi phút làm tiếp. */
+async function drainSync() {
+  // Mỗi lần gọi tối đa ~45 giây; giới hạn số vòng phòng việc cứ đến hạn lại.
+  for (let i = 0; i < 20; i++) {
+    const r = await api.syncRows().catch(() => null)
+    if (!r || r.pending === 0) return
+  }
+}
+
 function Batches({ batches }: { batches: ImportBatch[] }) {
   const qc = useQueryClient()
   const [result, setResult] = useState<{ batchId: string; text: string; error?: boolean } | null>(null)
   const ledger = useMutation({
     mutationFn: (batchId: string) => api.ledger([batchId]),
-    onSuccess: (r, batchId) => setResult({ batchId, text: ledgerSummary(r) }),
+    onSuccess: (r, batchId) => {
+      setResult({ batchId, text: ledgerSummary(r) })
+      if (r.orders > 0) void drainSync().then(() => qc.invalidateQueries({ queryKey: ['imports'] }))
+    },
     onError: (e, batchId) => setResult({ batchId, text: e.message, error: true }),
     onSettled: () => qc.invalidateQueries({ queryKey: ['imports'] }),
   })
@@ -736,11 +753,32 @@ function MissingCell({ row }: { row: ImportRow }) {
       <span className="ledger__done">
         Đã ghi sổ
         {row.ledgeredBy && <span className="intake__note">{row.ledgeredBy}{row.ledgeredAt && ` · ${when(row.ledgeredAt)}`}</span>}
+        {row.sync && <SyncNote sync={row.sync} />}
       </span>
     )
   if (row.missing.length > 0) return <span className="intake__flag">{missingText(row.missing)}</span>
   if (row.orderMissing.length > 0) return <span className="intake__muted">Chờ đơn: thiếu {missingText(row.orderMissing)}</span>
   return <span className="ledger__ready">Sẵn sàng</span>
+}
+
+/** E03-REQ-16: trạng thái đồng bộ Drive của dòng đã ghi sổ. */
+function SyncNote({ sync }: { sync: RowSync }) {
+  if (sync.state === 'done')
+    return (
+      <span className="intake__note">
+        {sync.driveLink ? (
+          <a href={sync.driveLink} target="_blank" rel="noreferrer">
+            Label trên Drive
+          </a>
+        ) : (
+          'Đã đồng bộ'
+        )}
+      </span>
+    )
+  if (sync.state === 'relogin') return <span className="intake__flag">Cần đăng nhập lại: {sync.ledgeredBy}</span>
+  // `failed`, hoặc `pending` kèm lỗi tạm đang chờ thử lại.
+  if (sync.error) return <span className="intake__flag">Lỗi đồng bộ: {sync.error}</span>
+  return <span className="intake__muted">Đang đồng bộ…</span>
 }
 
 /** Cờ "cần kiểm tra": chưa có tracking, hoặc máy cắt có lý do nghi ngờ mà chưa ai nhập tay xác nhận. */

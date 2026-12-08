@@ -1,6 +1,6 @@
 import { normalizeEmail, roleOnLogin } from '@pf/core'
-import { auditLog, googleTokens, users } from '@pf/db'
-import { eq, sql } from 'drizzle-orm'
+import { auditLog, googleTokens, outboxJobs, users } from '@pf/db'
+import { and, eq, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { encrypt, randomToken, safeEqual } from '../auth/crypto.ts'
@@ -60,6 +60,11 @@ export function authRoutes({ db, google, config }: Deps) {
               .insert(googleTokens)
               .values(values)
               .onConflictDoUpdate({ target: googleTokens.userId, set: { refreshTokenEnc: values.refreshTokenEnc, scope: values.scope, updatedAt: sql`now()` } })
+            // E03-REQ-12: việc đang chờ người này đăng nhập lại → đến hạn ngay.
+            await tx
+              .update(outboxJobs)
+              .set({ nextAttemptAt: sql`now()`, updatedAt: sql`now()` })
+              .where(and(eq(outboxJobs.createdBy, u!.id), eq(outboxJobs.status, 'pending'), eq(outboxJobs.lastErrorCode, 'relogin')))
           }
           return u!
         })

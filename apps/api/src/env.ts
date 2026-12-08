@@ -1,4 +1,5 @@
 import type { Db, User } from '@pf/db'
+import type { DriveClient } from './adapters/drive.ts'
 import type { SheetsReader } from './adapters/sheets.ts'
 import type { GoogleOAuth } from './auth/google.ts'
 
@@ -8,12 +9,15 @@ export interface AppConfig {
   adminEmail?: string
   sessionSecret: string
   tokenKey: string
+  /** Khoá bí mật lịch gọi `/api/jobs/*` (pg_cron gửi `Authorization: Bearer …`). */
+  jobSecret: string
 }
 
 export interface Deps {
   db: Db
   google: GoogleOAuth
   sheets: SheetsReader
+  drive: DriveClient
   config: AppConfig
 }
 
@@ -30,5 +34,6 @@ export function configFromEnv(env: NodeJS.ProcessEnv): AppConfig {
     adminEmail: env.PF_ADMIN_EMAIL || undefined,
     sessionSecret: need('PF_SESSION_SECRET'),
     tokenKey: need('PF_TOKEN_KEY'),
+    jobSecret: need('PF_JOB_SECRET'),
   }
 }

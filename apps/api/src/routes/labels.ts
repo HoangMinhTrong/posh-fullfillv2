@@ -2,8 +2,8 @@
 // Server lưu theo (lô, tên file), gắn với đơn qua `order_id`, tạo đơn và dòng trống cho label lạc (INV-2),
 // giữ nguyên byte gốc (INV-11), không để máy ghi đè tracking người nhập (INV-5), ghi nhật ký (INV-6). Không gọi Poshmark (INV-7).
 import { createHash } from 'node:crypto'
-import { MAX_LABEL_PDF, SHOP_NAME, dateToFolder, importWindow, normalizeTracking, orderIdFromName } from '@pf/core'
-import { auditLog, fulfillmentRows, importBatches, labels, orders, type Db } from '@pf/db'
+import { MAX_LABEL_PDF, OUTBOX_SYNC, SHOP_NAME, dateToFolder, importWindow, normalizeTracking, orderIdFromName } from '@pf/core'
+import { auditLog, fulfillmentRows, importBatches, labels, orders, outboxJobs, type Db } from '@pf/db'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -118,6 +118,8 @@ export function labelRoutes({ db }: Deps) {
           const labelId = prev
             ? (await tx.update(labels).set({ ...values, updatedAt: sql`now()` }).where(eq(labels.id, prev.id)).returning({ id: labels.id }))[0]!.id
             : (await tx.insert(labels).values({ ...values, batchId, fileName, createdBy: actor.id }).returning({ id: labels.id }))[0]!.id
+          // PDF đổi (hash khác): file trên Drive đã cũ.
+          if (prev) await resetDrive(tx, labelId, [prev.orderId, orderId])
 
           await tx.insert(auditLog).values({
             actorId: actor.id,
@@ -145,10 +147,12 @@ export function labelRoutes({ db }: Deps) {
 
         const actor = c.get('user')
         const out = await db.transaction(async (tx) => {
-          const [prev] = await tx.select({ tracking: labels.tracking, trackingSource: labels.trackingSource }).from(labels).where(eq(labels.id, id)).for('update')
+          const [prev] = await tx.select({ tracking: labels.tracking, trackingSource: labels.trackingSource, orderId: labels.orderId }).from(labels).where(eq(labels.id, id)).for('update')
           if (!prev) return null
-          if (prev.tracking === tracking && prev.trackingSource === 'manual') return prev
+          if (prev.tracking === tracking && prev.trackingSource === 'manual') return { tracking, trackingSource: 'manual' as const }
           await tx.update(labels).set({ tracking, trackingSource: 'manual', updatedBy: actor.id, updatedAt: sql`now()` }).where(eq(labels.id, id))
+          // Tracking nằm trong tên file trên Drive.
+          if (prev.tracking !== tracking) await resetDrive(tx, id, [prev.orderId])
           await tx.insert(auditLog).values({
             actorId: actor.id,
             entity: 'label',
@@ -180,6 +184,20 @@ export function labelRoutes({ db }: Deps) {
   )
 }
 
+/**
+ * Label đổi PDF, tracking hoặc đơn: bỏ file Drive cũ và mở lại việc đồng bộ của các đơn liên quan,
+ * để bản sửa lên Drive (story 3.2). Xoá `locked_until`: worker đang chạy việc đó sẽ bỏ kết quả cũ.
+ */
+async function resetDrive(tx: DbOrTx, labelId: string, orderIds: (string | null)[]) {
+  await tx.update(labels).set({ driveFileId: null, driveLink: null, driveOriginalId: null }).where(eq(labels.id, labelId))
+  const ids = [...new Set(orderIds.filter((o): o is string => !!o))]
+  if (ids.length)
+    await tx
+      .update(outboxJobs)
+      .set({ status: 'pending', attempts: 0, nextAttemptAt: sql`now()`, lastError: null, lastErrorCode: null, lockedUntil: null, updatedAt: sql`now()` })
+      .where(and(eq(outboxJobs.kind, OUTBOX_SYNC), inArray(outboxJobs.orderId, ids)))
+}
+
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
 
 const labelColumns = {
@@ -191,6 +209,9 @@ const labelColumns = {
   tracking: labels.tracking,
   trackingSource: labels.trackingSource,
   review: labels.review,
+  driveFileId: labels.driveFileId,
+  driveLink: labels.driveLink,
+  driveOriginalId: labels.driveOriginalId,
   updatedAt: labels.updatedAt,
 }
 

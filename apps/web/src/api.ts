@@ -111,6 +111,24 @@ export interface ImportRow {
   missing: MissingKey[]
   /** Đơn bị giữ: ô thiếu gộp của mọi áo (bundle). */
   orderMissing: MissingKey[]
+  /** Đồng bộ Drive của dòng đã ghi sổ; null = dòng nháp. */
+  sync: RowSync | null
+}
+
+export interface RowSync {
+  /** `pending` kèm `error` = lỗi tạm, đang chờ thử lại. */
+  state: 'pending' | 'done' | 'failed' | 'relogin'
+  error: string | null
+  driveLink: string | null
+  /** Người ghi sổ: worker dùng token Google của người này. */
+  ledgeredBy: string
+}
+
+export interface SyncResult {
+  done: number
+  failed: number
+  /** Việc của mình còn chờ, đã đến hạn. */
+  pending: number
 }
 
 export type RowValues = Pick<ImportRow, EditableField>
@@ -213,5 +231,6 @@ export const api = {
   croppedUrl: (id: string) => `/api/labels/${id}/cropped`,
   editRow: (id: string, patch: RowPatch) => call<{ row: RowValues }>(`/api/rows/${id}`, send('PATCH', patch)),
   ledger: (batchIds: string[]) => call<LedgerResult>('/api/rows/ledger', send('POST', { batchIds })),
+  syncRows: () => call<SyncResult>('/api/rows/sync', { method: 'POST' }),
   importFile: (file: { shop: string; date: string; fileName: string; content: string }) => call<ImportResult>('/api/imports', send('POST', file)),
 }

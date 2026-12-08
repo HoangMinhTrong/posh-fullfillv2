@@ -1,5 +1,6 @@
 // Dựng app với phụ thuộc thật từ biến môi trường (Vercel và chạy trên máy).
 import { connect } from '@pf/db/client'
+import { googleDrive } from './adapters/drive.ts'
 import { googleSheets } from './adapters/sheets.ts'
 import { createApp } from './app.ts'
 import { googleOAuth } from './auth/google.ts'
@@ -12,6 +13,7 @@ export function createServerApp(env = process.env) {
     db: connect(need('DATABASE_URL')),
     google,
     sheets: googleSheets(google),
+    drive: googleDrive(),
     config: configFromEnv(env),
   })
 }

@@ -1,6 +1,6 @@
 // Sửa ô của Dòng fulfill và ghi sổ dòng sẵn sàng (E03-REQ-01..09). Quy tắc nằm trong `core/ledger`;
 // route chỉ đọc, khoá, ghi trong một transaction và ghi nhật ký (AD-4, AD-7, INV-2, INV-5, INV-6, INV-8).
-// Không gọi Google: worker outbox thuộc story 3.2.
+// Không gọi Google trong lúc ghi sổ: `POST /sync` chạy worker outbox (story 3.2) cho việc của chính người gọi.
 import {
   EDITABLE_FIELDS,
   MONEY_FIELDS,
@@ -23,6 +23,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv, Deps } from '../env.ts'
 import { fail, log } from '../errors.ts'
+import { SYNC_BUDGET_MS, runSync } from '../jobs/sync.ts'
 import { labelByOrder, labelsOfOrders, type LabelInfo } from './labels.ts'
 import { lock, readCosts, readSetting, type DbOrTx } from './settings.ts'
 
@@ -100,7 +101,8 @@ export function readiness(rows: readonly ReadinessInput[], labels: ReadonlyMap<s
 
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
 
-export function rowRoutes({ db }: Deps) {
+export function rowRoutes(deps: Deps) {
+  const { db } = deps
   return (
     new Hono<AppEnv>()
       // E03-REQ-01..04: sửa ô của một dòng nháp. Mỗi ô đổi một dòng nhật ký.
@@ -222,6 +224,14 @@ export function rowRoutes({ db }: Deps) {
 
         log('rows.ledgered', { user_id: actor.id, batch_ids: batchIds, rows: result.ledgered, orders: result.orders, held: result.held.length, completed: result.completed })
         return c.json({ ledgered: result.ledgered, orders: result.orders, held: result.held })
+      })
+
+      // E03-REQ-10: trình duyệt gọi ngay sau ghi sổ, lặp tới khi `pending = 0`; lịch mỗi phút làm phần còn lại.
+      .post('/sync', async (c) => {
+        const actor = c.get('user')
+        const result = await runSync(deps, { userId: actor.id, deadline: Date.now() + SYNC_BUDGET_MS })
+        log('rows.sync', { user_id: actor.id, ...result })
+        return c.json(result)
       })
   )
 }

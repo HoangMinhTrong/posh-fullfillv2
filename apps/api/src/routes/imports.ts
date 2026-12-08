@@ -2,8 +2,8 @@
 // tách bundle và chống trùng bằng hàm trong `core`, ghi sổ trong một transaction (AD-3, AD-4, INV-2, INV-6).
 // Không gọi Poshmark (INV-7).
 import { createHash } from 'node:crypto'
-import { SHOP_NAME, importWindow, parseOrdersFile, planImport, type SkippedOrder } from '@pf/core'
-import { auditLog, fulfillmentRows, importBatches, orders, users, type Db } from '@pf/db'
+import { OUTBOX_SYNC, SHOP_NAME, importWindow, parseOrdersFile, planImport, type SkippedOrder } from '@pf/core'
+import { auditLog, fulfillmentRows, importBatches, orders, outboxJobs, users, type Db } from '@pf/db'
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -236,6 +236,24 @@ async function readWindow(db: Db, window: string[]) {
     if (r.status === 'draft') draftCounts.set(r.batchId, (draftCounts.get(r.batchId) ?? 0) + 1)
   }
   const heldOrders = new Map(plan.held.map((h) => [h.orderId, h.missing]))
+  // E03-REQ-16: trạng thái đồng bộ của đơn đã ghi sổ.
+  const ledgeredOrders = [...new Set(rows.filter((r) => r.status === 'ledgered').map((r) => r.orderId))]
+  const jobs = new Map(
+    (ledgeredOrders.length
+      ? await db
+          .select({ orderId: outboxJobs.orderId, status: outboxJobs.status, lastError: outboxJobs.lastError, lastErrorCode: outboxJobs.lastErrorCode, createdBy: outboxJobs.createdBy })
+          .from(outboxJobs)
+          .where(and(eq(outboxJobs.kind, OUTBOX_SYNC), inArray(outboxJobs.orderId, ledgeredOrders)))
+      : []
+    ).map((j) => [j.orderId, j]),
+  )
+  const syncView = (orderId: string) => {
+    const j = jobs.get(orderId)
+    if (!j) return null
+    // `pending` kèm `error`: lỗi tạm, đang chờ thử lại.
+    const state = j.status === 'pending' && j.lastErrorCode === 'relogin' ? 'relogin' : j.status
+    return { state, error: j.lastError, driveLink: byOrder.get(orderId)?.driveLink ?? null, ledgeredBy: name(j.createdBy) }
+  }
   const labelView = (l: (typeof batchLabels)[number]) => ({ id: l.id, fileName: l.fileName, tracking: l.tracking, trackingSource: l.trackingSource, review: l.review })
 
   return {
@@ -275,6 +293,8 @@ async function readWindow(db: Db, window: string[]) {
         missing: missing.get(r.id) ?? [],
         /** Ô thiếu gộp của đơn khi đơn bị giữ (bundle: áo khác thiếu, hoặc chưa nạp đủ áo) (INV-8). */
         orderMissing: r.status === 'draft' ? (heldOrders.get(r.orderId) ?? []) : [],
+        /** Đồng bộ Drive của đơn đã ghi sổ; null = dòng nháp. */
+        sync: r.status === 'ledgered' ? syncView(r.orderId) : null,
       }
     }),
     /** Để trình duyệt so SHA-256 và bỏ qua label không đổi (E01-REQ-22). */

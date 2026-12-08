@@ -2,7 +2,7 @@
 # Đẩy biến trong .env lên Vercel (Production) rồi deploy lại. Chạy: bash scripts/push-env.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
-keys=(DATABASE_URL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET PF_ADMIN_EMAIL APP_URL PF_SESSION_SECRET PF_TOKEN_KEY)
+keys=(DATABASE_URL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET PF_ADMIN_EMAIL APP_URL PF_SESSION_SECRET PF_TOKEN_KEY PF_JOB_SECRET)
 for k in "${keys[@]}"; do
   v=$(grep -E "^${k}=" .env | head -1 | cut -d= -f2-)
   if [ -z "$v" ]; then echo "Thiếu $k trong .env"; exit 1; fi

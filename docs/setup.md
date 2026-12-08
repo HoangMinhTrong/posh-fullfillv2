@@ -25,7 +25,7 @@ Chạy trên máy:
 openssl rand -base64 32
 ```
 
-Chạy hai lần. Lần đầu lấy `PF_SESSION_SECRET`, lần sau lấy `PF_TOKEN_KEY`. Giữ `PF_TOKEN_KEY` cố định: đổi khoá này thì mọi refresh token đã lưu không đọc được, cả team phải đăng nhập lại.
+Chạy ba lần: lấy `PF_SESSION_SECRET`, `PF_TOKEN_KEY` và `PF_JOB_SECRET` (khoá cho lịch đồng bộ mỗi phút). Giữ `PF_TOKEN_KEY` cố định: đổi khoá này thì mọi refresh token đã lưu không đọc được, cả team phải đăng nhập lại.
 
 ## 4. Deploy lên Vercel
 
@@ -55,6 +55,7 @@ Bảng biến môi trường:
 | `PF_ADMIN_EMAIL` | email Google của admin đầu tiên |
 | `PF_SESSION_SECRET` | bước 3 |
 | `PF_TOKEN_KEY` | bước 3 |
+| `PF_JOB_SECRET` | bước 3 |
 
 ## 5. Tạo bảng trong DB
 
@@ -104,6 +105,13 @@ Thấy dòng "Đã chạy migration" là xong. Mỗi lần có migration mới, 
 6. Tick vài dòng (có bundle) rồi bấm **Tải label (n)**: n là số label khác nhau, mỗi label tải một file `<orderId>-4x6.pdf` khổ 4×6. Chrome có thể hỏi "Cho phép tải nhiều file": bấm **Cho phép**.
 7. Label có mã đơn chưa có trong `orders.json` thành một dòng "Label lạc"; khi `orders.json` có đơn đó, dòng được điền. File PDF không có mã đơn trong tên (ví dụ `scan.pdf`) hiện ở cột **Label** của lô: "Không gắn đơn: scan.pdf".
 8. Designer gọi thẳng `/api/labels` bị 403.
+
+### Tải label lên Drive (story 3.2)
+
+1. Thêm `PF_JOB_SECRET` vào `.env` (bước 3), chạy `bash scripts/push-env.sh`, rồi `npm run db:migrate` (migration `0005_label_drive_sync` thêm cột `drive_*` của `labels` và lịch thử lại của `outbox_jobs`). Thiếu `PF_JOB_SECRET` thì API không khởi động.
+2. Cài lịch mỗi phút, một lần: Supabase → SQL Editor, lưu hai bí mật vào Vault như dòng đầu của `scripts/schedule-sync.sql` (cùng giá trị `PF_JOB_SECRET`), rồi chạy cả file. Kiểm `select * from cron.job_run_details order by start_time desc limit 5`: mỗi phút một dòng `succeeded`.
+3. Ghi sổ vài đơn. Cột **Thiếu** của dòng đã ghi sổ hiện "Đang đồng bộ…" rồi link **Label trên Drive**. Trong thư mục label (Cài đặt → thư mục Drive label) có thư mục `dd/mm/yyyy` chứa `<buyer>_<tracking>.pdf` (bản 4×6) và `dd/mm/yyyy/goc/` chứa bản gốc cùng tên. Chạy lại không thêm file.
+4. Dòng hiện "Cần đăng nhập lại: <tên>": refresh token của người ghi sổ hết hạn; người đó đăng nhập lại là đồng bộ chạy tiếp. "Lỗi đồng bộ: …": thường là người ghi sổ chưa có quyền sửa thư mục label; app tự thử lại, quá 8 lần thì dừng.
 
 Tạo lại fixture label đã ẩn (khi cần thêm label thật cho test; kiểm mắt từng PNG trước khi commit):
 
