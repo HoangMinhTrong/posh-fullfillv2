@@ -9,6 +9,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv, Deps } from '../env.ts'
 import { fail, log } from '../errors.ts'
+import { labelsOfBatches, labelsOfOrders } from './labels.ts'
 
 /** Nội dung `orders.json` lớn nhất nhận (khoảng 2.000 đơn). Vercel nhận thân request tới 4,5 MB. */
 const MAX_CONTENT = 3_000_000
@@ -73,12 +74,66 @@ export function importRoutes({ db }: Deps) {
           let newOrders = 0
           let newRows = 0
           if (plan && plan.orders.length > 0) {
+            // Đơn tạo từ label lạc (E01-REQ-21): orders.json có đơn đó thì điền đơn và dòng trống.
+            const ids = plan.orders.map((o) => o.orderId)
+            const placeholders = new Set<string>()
+            const existing = new Set<string>()
+            for (const part of chunks(ids))
+              for (const r of await tx.select({ id: orders.orderId, placeholder: orders.placeholder }).from(orders).where(inArray(orders.orderId, part))) {
+                existing.add(r.id)
+                if (r.placeholder) placeholders.add(r.id)
+              }
+            // Đơn lạc vừa được điền tính là đơn mới của lô; đơn đã có chỉ nâng item_count thì không.
+            newOrders = ids.filter((id) => placeholders.has(id) || !existing.has(id)).length
+
             // INV-2: khoá DB chặn trùng; nạp lại không tạo đơn hay dòng mới.
+            // Đơn đã có: chỉ nâng `item_count` khi extension thêm áo, và điền đơn lạc. Đơn thật không bị sửa gì khác.
             // Chia nhỏ để không vượt giới hạn 65.535 tham số của Postgres khi file có nhiều áo.
+            const filled = (col: string) => sql.raw(`case when orders.placeholder then excluded.${col} else orders.${col} end`)
             for (const part of chunks(plan.orders.map((o) => ({ ...o, batchId, shop, createdBy: actor.id }))))
-              newOrders += (await tx.insert(orders).values(part).onConflictDoNothing().returning({ id: orders.orderId })).length
-            for (const part of chunks(plan.rows.map((r) => ({ ...r, createdBy: actor.id }))))
+              await tx
+                .insert(orders)
+                .values(part)
+                .onConflictDoUpdate({
+                  target: orders.orderId,
+                  set: {
+                    itemCount: sql`greatest(orders.item_count, excluded.item_count)`,
+                    batchId: filled('batch_id'),
+                    shop: filled('shop'),
+                    buyer: filled('buyer'),
+                    title: filled('title'),
+                    orderDate: filled('order_date'),
+                    price: filled('price'),
+                    earning: filled('earning'),
+                    placeholder: false,
+                  },
+                  setWhere: sql`orders.placeholder or orders.item_count < excluded.item_count`,
+                })
+
+            const rows = plan.rows.map((r) => ({ ...r, createdBy: actor.id }))
+            for (const part of chunks(rows.filter((r) => !placeholders.has(r.orderId))))
               newRows += (await tx.insert(fulfillmentRows).values(part).onConflictDoNothing().returning({ id: fulfillmentRows.id })).length
+            // Dòng trống của đơn lạc (`item_no` 1, chưa có tên) được điền; áo thêm của bundle thành dòng mới.
+            for (const part of chunks(rows.filter((r) => placeholders.has(r.orderId))))
+              newRows += (
+                await tx
+                  .insert(fulfillmentRows)
+                  .values(part)
+                  .onConflictDoUpdate({
+                    target: [fulfillmentRows.orderId, fulfillmentRows.itemNo],
+                    set: {
+                      title: sql`excluded.title`,
+                      size: sql`excluded.size`,
+                      price: sql`excluded.price`,
+                      image: sql`excluded.image`,
+                      imageBack: sql`excluded.image_back`,
+                      sides: sql`excluded.sides`,
+                      earning: sql`excluded.earning`,
+                    },
+                    setWhere: sql`fulfillment_rows.title = ''`,
+                  })
+                  .returning({ id: fulfillmentRows.id })
+              ).length
           }
 
           // INV-6: một dòng nhật ký cho mỗi lần nạp có thay đổi.
@@ -110,7 +165,7 @@ async function readWindow(db: Db, window: string[]) {
     .where(inArray(importBatches.batchDate, window))
     .orderBy(desc(importBatches.batchDate), asc(importBatches.shop))
   const ids = batches.map((b) => b.id)
-  if (ids.length === 0) return { window, batches: [], rows: [] }
+  if (ids.length === 0) return { window, batches: [], rows: [], labels: [] }
 
   const orderCounts = new Map(
     (await db.select({ id: orders.batchId, n: count() }).from(orders).where(inArray(orders.batchId, ids)).groupBy(orders.batchId)).map((r) => [r.id, r.n]),
@@ -131,6 +186,7 @@ async function readWindow(db: Db, window: string[]) {
       earning: fulfillmentRows.earning,
       image: fulfillmentRows.image,
       sides: fulfillmentRows.sides,
+      placeholder: orders.placeholder,
       createdBy: fulfillmentRows.createdBy,
       createdAt: fulfillmentRows.createdAt,
     })
@@ -142,22 +198,54 @@ async function readWindow(db: Db, window: string[]) {
   const rowCounts = new Map<string, number>()
   for (const r of rows) rowCounts.set(r.batchId, (rowCounts.get(r.batchId) ?? 0) + 1)
 
+  // Label của các lô trong cửa sổ, cộng label của đơn đang hiện (đơn có thể có label ở lô khác). Không kèm byte.
+  const batchLabels = await labelsOfBatches(db, ids)
+  const orderIds = [...new Set(rows.map((r) => r.orderId))]
+  const seen = new Set(batchLabels.map((l) => l.id))
+  const extra = orderIds.length
+    ? (await labelsOfOrders(db, orderIds)).filter((l) => !seen.has(l.id))
+    : []
+  // Một đơn một label (E01-REQ-20: bundle dùng chung label của đơn).
+  const byOrder = new Map<string, (typeof batchLabels)[number]>()
+  // INV-5: tracking người nhập thắng; cùng nguồn thì lấy bản cập nhật gần nhất.
+  const rank = (l: (typeof batchLabels)[number]) => (l.trackingSource === 'manual' ? 1 : 0)
+  for (const l of [...batchLabels, ...extra]) {
+    if (!l.orderId) continue
+    const cur = byOrder.get(l.orderId)
+    if (!cur || rank(l) > rank(cur) || (rank(l) === rank(cur) && cur.updatedAt < l.updatedAt)) byOrder.set(l.orderId, l)
+  }
+  const labelView = (l: (typeof batchLabels)[number]) => ({ id: l.id, fileName: l.fileName, tracking: l.tracking, trackingSource: l.trackingSource, review: l.review })
+
   return {
     window,
-    batches: batches.map((b) => ({
-      id: b.id,
-      shop: b.shop,
-      date: b.batchDate,
-      fileName: b.fileName,
-      extVersion: b.extVersion,
-      error: b.error,
-      skipped: b.skipped,
-      orderCount: orderCounts.get(b.id) ?? 0,
-      rowCount: rowCounts.get(b.id) ?? 0,
-      importedBy: name(b.importedBy),
-      scannedBy: name(b.scannedBy),
-      scannedAt: b.scannedAt,
-    })),
-    rows: rows.map(({ createdBy, batchId: _batchId, ...r }) => ({ ...r, createdBy: name(createdBy) })),
+    batches: batches.map((b) => {
+      const own = batchLabels.filter((l) => l.batchId === b.id)
+      return {
+        id: b.id,
+        shop: b.shop,
+        date: b.batchDate,
+        fileName: b.fileName,
+        extVersion: b.extVersion,
+        error: b.error,
+        skipped: b.skipped,
+        orderCount: orderCounts.get(b.id) ?? 0,
+        rowCount: rowCounts.get(b.id) ?? 0,
+        labelCount: own.length,
+        /** E01-REQ-21: label có tên file không chứa mã đơn, không gắn dòng nào. */
+        unmatchedLabels: own.filter((l) => !l.orderId).map((l) => l.fileName),
+        importedBy: name(b.importedBy),
+        scannedBy: name(b.scannedBy),
+        scannedAt: b.scannedAt,
+      }
+    }),
+    rows: rows.map(({ createdBy, batchId: _batchId, ...r }) => {
+      const l = byOrder.get(r.orderId)
+      return { ...r, createdBy: name(createdBy), label: l ? labelView(l) : null }
+    }),
+    /** Để trình duyệt so SHA-256 và bỏ qua label không đổi (E01-REQ-22). */
+    labels: batchLabels.map((l) => {
+      const b = batches.find((x) => x.id === l.batchId)!
+      return { id: l.id, shop: b.shop, date: b.batchDate, fileName: l.fileName, fileHash: l.fileHash }
+    }),
   }
 }

@@ -209,7 +209,7 @@ describe('GET /api/imports', () => {
   it('trả lô và dòng trong cửa sổ, kèm tên người nạp', async () => {
     const t = await withUsers()
     const empty = await json(await t.get('/api/imports', t.fulfill))
-    expect(empty).toEqual({ window: importWindow(new Date()), batches: [], rows: [] })
+    expect(empty).toEqual({ window: importWindow(new Date()), batches: [], rows: [], labels: [] })
 
     await t.send(t.fulfill, 'trudismith965', F142)
     await t.send(t.fulfill, 'danielle78999', F144)

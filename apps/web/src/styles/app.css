@@ -324,3 +324,22 @@
 .garment__text { display: grid; gap: var(--space-3xs); min-width: 0; }
 .garment__title { max-width: 40ch; }
 .garment__meta { color: var(--color-muted); font-size: var(--text-sm); }
+
+/* ---------- label + tracking ---------- */
+
+.intake__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); margin-bottom: var(--space-sm); }
+.intake__bar h2 { margin-bottom: 0; }
+.intake__download { margin-left: auto; }
+.intake__note { display: block; margin-top: var(--space-3xs); color: var(--color-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.intake__flag { color: var(--color-error); font-size: var(--text-sm); font-weight: 500; }
+.intake__pick { width: 2.75rem; }
+.intake__pick input { width: 20px; height: 20px; accent-color: var(--color-ink); cursor: pointer; }
+.intake__pick input:disabled { cursor: not-allowed; opacity: 0.4; }
+.intake__table tr[data-picked="true"] td { background: var(--color-paper-2); }
+.track { display: grid; gap: var(--space-2xs); justify-items: start; min-width: 15rem; }
+.track__value { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs); }
+.track__src { color: var(--color-muted); font-size: var(--text-sm); }
+.track__form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+.track__field { width: 15rem; font-family: var(--font-outlier); font-variant-numeric: tabular-nums; }
+.track__error { flex-basis: 100%; font-size: var(--text-sm); }
+.track__edit { min-height: var(--control-h); padding-inline: 0; }

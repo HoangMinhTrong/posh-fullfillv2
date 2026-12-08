@@ -94,6 +94,23 @@ Thấy dòng "Đã chạy migration" là xong. Mỗi lần có migration mới, 
 7. Đơn chưa tải label (`labelDownloaded = false`) không có dòng; cột **Chưa có label** của lô ghi buyer của đơn đó. File `orders.json` hỏng hiện lỗi kèm tên file ở dòng của lô.
 8. Designer không thấy màn hình nạp; gọi thẳng `/api/imports` bị 403.
 
+### Cắt label và đọc tracking (story 1.2)
+
+1. Chạy `npm run db:migrate` sau khi cập nhật bản có cột **Tracking** (migration `0003_label_tracking` tạo bảng `labels` và thêm cột `orders.placeholder`). PDF gốc và bản cắt lưu trong bảng `labels` (cột `bytea`) tới khi E03 đưa lên Drive; ~80 KB mỗi label, khoảng 8 MB mỗi ngày 50 label.
+2. Mở **Trang chính** trên Chrome. Sau khi nạp `orders.json`, app hiện "Đang cắt label 3/6" rồi dòng tóm tắt có phần **Label** (số label mới cắt, không đổi, cần nhập tracking).
+3. Cột **Tracking** của mỗi dòng hiện tracking đọc từ mã vạch. Đơn bundle: mọi áo cùng tracking. So với cột Tracking của sheet Team cho lô 08-12-2026: phải khớp cả 6 label.
+4. Dòng không đọc được tracking hiện "Cần kiểm tra" và ô **Nhập tracking**. Gõ số sai (ví dụ `12345`) thì báo lỗi, giá trị cũ giữ nguyên; gõ đúng (20 hoặc 22 số USPS, hoặc `1Z…`) rồi **Lưu**: dòng hiện "nhập tay". Quét lại không ghi đè tracking đã nhập tay.
+5. Bấm **Quét lại**: tóm tắt báo label "không đổi", app không cắt lại.
+6. Tick vài dòng (có bundle) rồi bấm **Tải label (n)**: n là số label khác nhau, mỗi label tải một file `<orderId>-4x6.pdf` khổ 4×6. Chrome có thể hỏi "Cho phép tải nhiều file": bấm **Cho phép**.
+7. Label có mã đơn chưa có trong `orders.json` thành một dòng "Label lạc"; khi `orders.json` có đơn đó, dòng được điền. File PDF không có mã đơn trong tên (ví dụ `scan.pdf`) hiện ở cột **Label** của lô: "Không gắn đơn: scan.pdf".
+8. Designer gọi thẳng `/api/labels` bị 403.
+
+Tạo lại fixture label đã ẩn (khi cần thêm label thật cho test; kiểm mắt từng PNG trước khi commit):
+
+```bash
+npx tsx scripts/make-label-fixtures.mts ~/Documents/Fullfill/08-12-2026
+```
+
 ## Chạy trên máy
 
 Mở hai terminal. Terminal thứ nhất chạy API ở cổng 8787:

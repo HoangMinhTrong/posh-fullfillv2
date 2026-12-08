@@ -84,7 +84,13 @@ export function asScanDir(h: FsDirHandle): ScanDir {
     async *children(): AsyncIterable<ScanEntry> {
       for await (const child of h.values()) {
         if (child.kind === 'directory') yield asScanDir(child)
-        else yield { kind: 'file', name: child.name, text: async () => (await child.getFile()).text() }
+        else
+          yield {
+            kind: 'file',
+            name: child.name,
+            text: async () => (await child.getFile()).text(),
+            bytes: async () => new Uint8Array(await (await child.getFile()).arrayBuffer()),
+          }
       }
     },
   }

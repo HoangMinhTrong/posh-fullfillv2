@@ -60,6 +60,9 @@ export interface ImportBatch {
   skipped: SkippedOrder[]
   orderCount: number
   rowCount: number
+  labelCount: number
+  /** Label có tên file không chứa mã đơn. */
+  unmatchedLabels: string[]
   importedBy: string
   scannedBy: string
   scannedAt: string
@@ -79,14 +82,59 @@ export interface ImportRow {
   earning: string | null
   image: string | null
   sides: number | null
+  /** Đơn tạo từ label lạc, chưa có trong orders.json. */
+  placeholder: boolean
   createdBy: string
+  label: RowLabel | null
 }
+
+export type TrackingSource = 'auto' | 'manual'
+
+export interface RowLabel {
+  id: string
+  fileName: string
+  tracking: string | null
+  trackingSource: TrackingSource | null
+  /** Lý do cần kiểm; rỗng = ổn. */
+  review: string
+}
+
+/** Label đã lưu, để so SHA-256 với file trên máy. */
+export interface KnownLabel {
+  id: string
+  shop: string
+  date: string
+  fileName: string
+  fileHash: string
+}
+
+export interface LabelUpload {
+  shop: string
+  date: string
+  fileName: string
+  tracking: string
+  review: string
+  original: Uint8Array
+  cropped: Uint8Array
+}
+
+export interface LabelSaved {
+  status: 'created' | 'updated' | 'unchanged'
+  labelId: string
+  orderId: string | null
+  stray: boolean
+  tracking: string | null
+  trackingSource: TrackingSource | null
+}
+
+const pdfBlob = (b: Uint8Array) => new Blob([b as Uint8Array<ArrayBuffer>], { type: 'application/pdf' })
 
 export interface ImportsView {
   /** Ngày trong cửa sổ quét, mới nhất trước. */
   window: string[]
   batches: ImportBatch[]
   rows: ImportRow[]
+  labels: KnownLabel[]
 }
 
 export interface ImportResult {
@@ -115,5 +163,19 @@ export const api = {
   saveColumns: (columns: ColumnMap) => call<{ columns: ColumnMap; saved: boolean }>(`${S}/columns`, send('PUT', { columns })),
   checkColumns: (columns: ColumnMap) => call<ColumnCheck>(`${S}/columns/check`, send('POST', { columns })),
   imports: () => call<ImportsView>('/api/imports'),
+  uploadLabel: (l: LabelUpload) => {
+    const form = new FormData()
+    for (const k of ['shop', 'date', 'fileName', 'tracking', 'review'] as const) form.set(k, l[k])
+    form.set('original', pdfBlob(l.original), l.fileName)
+    form.set('cropped', pdfBlob(l.cropped), l.fileName.replace(/\.pdf$/i, '-4x6.pdf'))
+    return call<LabelSaved>('/api/labels', { method: 'POST', body: form })
+  },
+  setTracking: (id: string, tracking: string) =>
+    call<{ id: string; tracking: string; trackingSource: TrackingSource }>(`/api/labels/${id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tracking }),
+    }),
+  croppedUrl: (id: string) => `/api/labels/${id}/cropped`,
   importFile: (file: { shop: string; date: string; fileName: string; content: string }) => call<ImportResult>('/api/imports', send('POST', file)),
 }

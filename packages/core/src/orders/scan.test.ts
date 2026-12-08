@@ -8,7 +8,7 @@ function fakeDir(name: string, tree: Record<string, unknown>, reads: string[] = 
     name,
     async *children(): AsyncIterable<ScanEntry> {
       for (const [k, v] of Object.entries(tree)) {
-        if (typeof v === 'string') yield { kind: 'file', name: k, text: async () => (reads.push(k), v) }
+        if (typeof v === 'string') yield { kind: 'file', name: k, text: async () => (reads.push(k), v), bytes: async () => (reads.push(k), new TextEncoder().encode(v)) }
         else yield fakeDir(k, v as Record<string, unknown>, reads)
       }
     },
@@ -48,16 +48,30 @@ describe('scanRoot (E01-REQ-02, 03)', () => {
     'orders.json': '{}',
   }
 
-  it('chỉ lấy thư mục trong cửa sổ ngày, mỗi Shop một file, không đọc file', async () => {
+  it('chỉ lấy thư mục trong cửa sổ ngày; orders.json trước label; Shop chỉ có label vẫn lấy; không đọc file', async () => {
     const reads: string[] = []
     const found = await scanRoot(fakeDir('Fullfill', tree, reads), ['2026-12-08', '2026-12-07', '2026-12-06'])
-    expect(found.map((f) => [f.date, f.shop, f.fileName])).toEqual([
-      ['2026-12-08', 'danielle78999', '08-12-2026/danielle78999/orders.json'],
-      ['2026-12-08', 'trudismith965', '08-12-2026/trudismith965/orders.json'],
-      ['2026-12-07', 'trudismith965', '07-12-2026/trudismith965/orders.json'],
+    expect(found.map((f) => [f.kind, f.date, f.shop, f.fileName])).toEqual([
+      ['label', '2026-12-08', 'chi-co-pdf', '08-12-2026/chi-co-pdf/x.pdf'],
+      ['orders', '2026-12-08', 'danielle78999', '08-12-2026/danielle78999/orders.json'],
+      ['orders', '2026-12-08', 'trudismith965', '08-12-2026/trudismith965/orders.json'],
+      ['label', '2026-12-08', 'trudismith965', '08-12-2026/trudismith965/6b16baa5cb00f344aaa1a661.pdf'],
+      ['orders', '2026-12-07', 'trudismith965', '07-12-2026/trudismith965/orders.json'],
     ])
+    expect(found[3]!.name).toBe('6b16baa5cb00f344aaa1a661.pdf')
     expect(reads).toEqual([])
-    expect(await found[0]!.file.text()).toBe('{"b":1}')
+    expect(await found[1]!.file.text()).toBe('{"b":1}')
+  })
+
+  it('file lạ, file ẩn bị bỏ; đuôi .PDF chữ hoa vẫn là label', async () => {
+    const found = await scanRoot(
+      fakeDir('r', { '08-12-2026': { shop: { '.DS_Store': 'x', '._a.pdf': 'x', 'note.txt': 'x', 'B.PDF': 'x', 'a.pdf': 'x' } } }),
+      ['2026-12-08'],
+    )
+    expect(found.map((f) => [f.kind, f.name])).toEqual([
+      ['label', 'a.pdf'],
+      ['label', 'B.PDF'],
+    ])
   })
 
   it('tên Shop chữ hoa → chữ thường; tên lạ bị bỏ', async () => {

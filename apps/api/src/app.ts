@@ -5,6 +5,7 @@ import { fail, log } from './errors.ts'
 import { adminRoutes, publicUser } from './routes/admin.ts'
 import { authRoutes } from './routes/auth.ts'
 import { importRoutes } from './routes/imports.ts'
+import { labelRoutes } from './routes/labels.ts'
 import { settingsRoutes } from './routes/settings.ts'
 
 export function createApp(deps: Deps) {
@@ -19,10 +20,14 @@ export function createApp(deps: Deps) {
   // Nạp đơn: admin và người làm fulfill; designer 403.
   app.use('/imports', guard(deps, 'fulfill'))
   app.use('/imports/*', guard(deps, 'fulfill'))
+  // Label: gửi, sửa tracking, tải; admin và người làm fulfill; designer 403.
+  app.use('/labels', guard(deps, 'fulfill'))
+  app.use('/labels/*', guard(deps, 'fulfill'))
   app.get('/me', (c) => c.json({ user: publicUser(c.get('user')) }))
   app.route('/admin', adminRoutes(deps))
   app.route('/admin/settings', settingsRoutes(deps))
   app.route('/imports', importRoutes(deps))
+  app.route('/labels', labelRoutes(deps))
 
   app.notFound((c) => fail(c, 404, 'NOT_FOUND', 'Không có đường dẫn này.'))
   app.onError((err, c) => {

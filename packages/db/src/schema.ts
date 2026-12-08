@@ -1,6 +1,6 @@
 import { ROLES } from '@pf/core'
 import { sql } from 'drizzle-orm'
-import { boolean, check, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, smallint, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core'
 import { uuidv7 } from 'uuidv7'
 
 export const roleEnum = pgEnum('role', ROLES)
@@ -97,7 +97,10 @@ export const importBatches = pgTable(
   (t) => [unique('import_batches_shop_date_key').on(t.shop, t.batchDate)],
 ).enableRLS()
 
-/** Đơn Poshmark. `order_id` = 24 hex chữ thường. Label gắn vào đơn ở story 1.2. */
+/**
+ * Đơn Poshmark. `order_id` = 24 hex chữ thường.
+ * `placeholder`: đơn tạo từ label lạc (mã đơn chưa có trong `orders.json`), chưa có buyer, tên; `orders.json` nạp sau thì điền (E01-REQ-21).
+ */
 export const orders = pgTable(
   'orders',
   {
@@ -112,6 +115,7 @@ export const orders = pgTable(
   price: numeric('price', { precision: 10, scale: 2 }),
   earning: numeric('earning', { precision: 10, scale: 2 }),
   itemCount: smallint('item_count').notNull(),
+  placeholder: boolean('placeholder').notNull().default(false),
   createdBy: uuid('created_by')
     .notNull()
     .references(() => users.id),
@@ -143,6 +147,53 @@ export const fulfillmentRows = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique('fulfillment_rows_order_item_key').on(t.orderId, t.itemNo), check('fulfillment_rows_item_no_positive', sql`${t.itemNo} >= 1`)],
+).enableRLS()
+
+/** File PDF lưu nguyên byte. pg trả `Buffer`, PGlite trả `Uint8Array`: cả hai là `Uint8Array`. */
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => 'bytea',
+  toDriver: (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v.buffer, v.byteOffset, v.byteLength)),
+})
+
+/**
+ * Label: một file PDF trong thư mục `<ngày>/<shop>` (E01-REQ-14..24). Khoá (lô, tên file).
+ * Gắn với đơn qua `order_id` (không qua dòng): bundle nhiều áo dùng chung một label (E01-REQ-20).
+ * `original` giữ nguyên byte file gốc (INV-11), `cropped` là bản 4×6. Quyết định 2026-12-08: lưu trong Postgres
+ * tới khi E03 đưa lên Drive rồi xoá byte (lệch AD-12).
+ */
+export const labels = pgTable(
+  'labels',
+  {
+    id: uuid('id').primaryKey().$defaultFn(() => uuidv7()),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => importBatches.id),
+    fileName: text('file_name').notNull(),
+    /** Mã đơn trong tên file; null = tên file không có mã đơn, label không gắn dòng nào. */
+    orderId: text('order_id').references(() => orders.orderId),
+    /** SHA-256 (hex) của PDF gốc: cùng hash thì trình duyệt không cắt và gửi lại (E01-REQ-22). */
+    fileHash: text('file_hash').notNull(),
+    tracking: text('tracking'),
+    /** `auto` = đọc mã vạch, `manual` = người nhập; `manual` không bị lần quét sau ghi đè (INV-5). */
+    trackingSource: text('tracking_source').$type<'auto' | 'manual'>(),
+    /** Lý do cần kiểm; rỗng = ổn. */
+    review: text('review').notNull().default(''),
+    original: bytea('original').notNull(),
+    cropped: bytea('cropped').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    updatedBy: uuid('updated_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('labels_batch_file_key').on(t.batchId, t.fileName),
+    index('labels_order_id_idx').on(t.orderId),
+    check('labels_tracking_source_check', sql`${t.trackingSource} in ('auto', 'manual')`),
+  ],
 ).enableRLS()
 
 export type User = typeof users.$inferSelect
