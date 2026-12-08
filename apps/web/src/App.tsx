@@ -9,7 +9,7 @@ export function App() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me })
   const err = me.error instanceof ApiError ? me.error : null
 
-  if (me.isPending) return <div className="center muted">Đang tải…</div>
+  if (me.isPending) return <div className="center" role="status">Đang tải…</div>
   if (err?.status === 401) return <LoginPage />
   if (err?.code === 'LOCKED') return <Blocked title="Tài khoản đã bị khoá" text={err.message} />
   if (me.isError) return <Blocked title="Không tải được app" text={me.error.message} />
@@ -24,46 +24,64 @@ function Shell({ user }: { user: NonNullable<Awaited<ReturnType<typeof api.me>>>
     qc.clear()
     location.href = '/'
   }
+  const onUsers = tab === 'users' && user.role === 'admin'
   return (
-    <div className="shell">
-      <header className="top">
-        <img src="/logo.svg" alt="" className="logo-sm" />
-        <b>Posh Fulfill</b>
-        <nav>
-          <button className={tab === 'home' ? 'tab on' : 'tab'} onClick={() => setTab('home')}>Trang chính</button>
-          {user.role === 'admin' && (
-            <button className={tab === 'users' ? 'tab on' : 'tab'} onClick={() => setTab('users')}>Người dùng</button>
-          )}
-        </nav>
-        <span className="spacer" />
-        <span className="who">
-          {user.displayName} · <span className="muted">{ROLE_LABEL[user.role]}</span>
-        </span>
-        <button className="ghost" onClick={logout}>Đăng xuất</button>
+    <>
+      <header className="bar">
+        <div className="container bar__in">
+          <span className="bar__mark">Posh Fulfill</span>
+          <nav className="bar__nav" aria-label="Chính">
+            <button className="bar__link" aria-current={!onUsers ? 'page' : undefined} onClick={() => setTab('home')}>
+              Trang chính
+            </button>
+            {user.role === 'admin' && (
+              <button className="bar__link" aria-current={onUsers ? 'page' : undefined} onClick={() => setTab('users')}>
+                Người dùng
+              </button>
+            )}
+          </nav>
+          <div className="bar__account">
+            <span className="bar__who">
+              <span className="bar__name">{user.displayName}</span>
+              <span className="bar__role">{ROLE_LABEL[user.role]}</span>
+            </span>
+            <button className="btn btn--card" onClick={logout}>
+              Đăng xuất
+            </button>
+          </div>
+        </div>
       </header>
-      <main>
-        {tab === 'users' && user.role === 'admin' ? (
+      <main className="container screen">
+        {onUsers ? (
           <UsersPage meId={user.id} />
         ) : (
-          <div className="card">
-            <h2>Chào {user.displayName}</h2>
-            <p className="muted">Màn hình nạp đơn và label sẽ có ở bản sau.</p>
-          </div>
+          <section className="today">
+            <div className="screen__head">
+              <h1>Chào {user.displayName}</h1>
+              <p>Đơn hôm nay sẽ nằm ở đây.</p>
+            </div>
+            <div className="stock today__sheet">
+              <h2>Chưa có màn hình nạp đơn</h2>
+              <p>Màn hình nạp đơn và label sẽ có ở bản sau.</p>
+            </div>
+          </section>
         )}
       </main>
-    </div>
+    </>
   )
 }
 
 function Blocked({ title, text }: { title: string; text: string }) {
   return (
-    <div className="center">
-      <div className="card login">
-        <img className="logo" src="/logo.svg" alt="" />
+    <main className="desk">
+      <section className="stock signin blocked" role="alert">
+        <span className="signin__mark">Posh Fulfill</span>
         <h1>{title}</h1>
-        <p className="muted">{text}</p>
-        <button className="ghost" onClick={() => api.logout().then(() => location.assign('/'))}>Đăng nhập tài khoản khác</button>
-      </div>
-    </div>
+        <p>{text}</p>
+        <button className="btn btn--card" onClick={() => api.logout().then(() => location.assign('/'))}>
+          Đăng nhập tài khoản khác
+        </button>
+      </section>
+    </main>
   )
 }

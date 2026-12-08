@@ -10,20 +10,24 @@ const ERRORS: Record<string, string> = {
 export function LoginPage() {
   const error = new URLSearchParams(location.search).get('error')
   return (
-    <div className="center">
-      <div className="card login">
-        <img className="logo" src="/logo.svg" alt="" />
-        <h1>Posh Fulfill</h1>
-        <p className="muted">Đăng nhập bằng tài khoản Google của bạn</p>
-        {error && <div className="err">{ERRORS[error] ?? `${TEST_USERS_HINT}.`}</div>}
-        <a className="btn" href="/api/auth/google">
+    <main className="desk">
+      <section className="stock signin" aria-labelledby="signin-title">
+        <span className="signin__mark">Posh Fulfill</span>
+        <h1 id="signin-title">Vào sổ fulfill của team</h1>
+        <p className="signin__lede">Đăng nhập bằng tài khoản Google của bạn.</p>
+        {error && (
+          <p className="notice signin__error" role="alert">
+            {ERRORS[error] ?? `${TEST_USERS_HINT}.`}
+          </p>
+        )}
+        <a className="btn btn--ink signin__action" href="/api/auth/google">
           Đăng nhập bằng Google
         </a>
-        <p className="hint">
-          App sẽ xin quyền Google Drive và Google Sheets để lưu label và ghi sheet Team.
-          Nếu Google báo “Access blocked” hoặc lỗi 403: {TEST_USERS_HINT}.
-        </p>
-      </div>
-    </div>
+        <div className="signin__note">
+          <p>App sẽ xin quyền Google Drive và Google Sheets để lưu label và ghi sheet Team.</p>
+          <p>Nếu Google báo “Access blocked” hoặc lỗi 403: {TEST_USERS_HINT}.</p>
+        </div>
+      </section>
+    </main>
   )
 }
