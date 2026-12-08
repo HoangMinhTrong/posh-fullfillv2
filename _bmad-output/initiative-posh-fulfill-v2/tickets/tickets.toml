@@ -1,0 +1,45 @@
+# Bản đồ epic lấy nguyên từ PRD (section Epic map). Thứ tự bảng = thứ tự làm.
+
+[[epic]]
+id = 5
+slug = "epic-tai-khoan-cai-dat"
+title = "E05 — Tài khoản và cài đặt"
+description = "Quản lý thêm người, gán vai trò, sửa cài đặt chung và ánh xạ cột sheet Team; mỗi người đăng nhập bằng Google của mình."
+covers = ["E05", "CAP-4", "CAP-8", "CAP-9"]
+okrs = ["OKR-4", "OKR-5"]
+
+[[epic]]
+id = 1
+slug = "epic-nap-don-label"
+title = "E01 — Nạp đơn và label"
+description = "Người làm fulfill chọn thư mục Fullfill một lần; app tự đọc thư mục ngày mới, cắt label, đọc tracking, tách bundle thành dòng."
+covers = ["E01", "CAP-1", "CAP-2", "CAP-9"]
+okrs = ["OKR-1", "OKR-3"]
+after = [{ epic = 5, needs = "đăng nhập để gắn lô nạp với người dùng" }]
+
+[[epic]]
+id = 2
+slug = "epic-tu-dien-catalog"
+title = "E02 — Tự điền và catalog"
+description = "Dòng mới đã có sẵn loại, màu, số mặt, zip, design cũ, giá vốn; người chỉ sửa ô thiếu."
+covers = ["E02", "CAP-3", "CAP-4", "CAP-9"]
+okrs = ["OKR-1", "OKR-2"]
+after = [{ epic = 1, needs = "dòng fulfill đã nạp" }]
+
+[[epic]]
+id = 3
+slug = "epic-ghi-so-dong-bo"
+title = "E03 — Ghi sổ và đồng bộ sheet Team"
+description = "Ghi sổ dòng sẵn sàng, tải label lên Drive, đồng bộ ra sheet Team theo tên cột, báo và xử lý lệch."
+covers = ["E03", "CAP-5", "CAP-6", "CAP-9"]
+okrs = ["OKR-4", "OKR-5"]
+after = [{ epic = 2, needs = "dòng fulfill sẵn sàng" }, { epic = 5, needs = "ánh xạ cột và cài đặt chung" }]
+
+[[epic]]
+id = 4
+slug = "epic-dien-design"
+title = "E04 — Điền design còn thiếu"
+description = "Designer chọn file trên Drive cho các dòng thiếu design; app ghép mặt trước với mặt sau và cập nhật sổ và sheet."
+covers = ["E04", "CAP-7", "CAP-9"]
+okrs = ["OKR-2"]
+after = [{ epic = 3, needs = "dòng đã ghi sổ và đồng bộ" }]

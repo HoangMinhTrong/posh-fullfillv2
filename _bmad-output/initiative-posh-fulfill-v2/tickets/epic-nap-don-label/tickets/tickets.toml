@@ -1,0 +1,29 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Chọn thư mục một lần, app tự nạp đơn của ngày"
+description = "Người làm fulfill chọn thư mục Fullfill một lần; mỗi lần mở app, đơn của thư mục ngày mới thành Dòng fulfill trong sổ, bundle tách theo áo, không trùng."
+verify = "Chọn thư mục chứa lô thật 08-12-2026: mọi đơn có dòng, bundle tách đúng số áo; quét lại không thêm dòng nào."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03", "E01-REQ-04", "E01-REQ-05", "E01-REQ-06", "E01-REQ-07", "E01-REQ-08", "E01-REQ-09", "E01-REQ-10", "E01-REQ-11", "E01-REQ-12", "E01-REQ-13", "E01-REQ-25"]
+okrs = ["OKR-1", "OKR-6"]
+invariants = ["INV-2", "INV-6", "INV-7"]
+context = ["_bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md", "_bmad-output/initiative-posh-fulfill-v2/analysis/phan-tich-app-cu.md"]
+after = ["5.1"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Label được cắt 4×6, đọc tracking và gắn vào đơn"
+description = "Mỗi label PDF của lô được cắt thành trang 4×6, đọc tracking từ mã vạch, gắn vào dòng của đơn; cả bản gốc và bản cắt lên server, tải được để in."
+verify = "Lô thật 08-12-2026: mọi label có tracking khớp sheet Team; lô 50 label xong trong tối đa 3 phút."
+covers = ["E01-REQ-14", "E01-REQ-15", "E01-REQ-16", "E01-REQ-17", "E01-REQ-18", "E01-REQ-19", "E01-REQ-20", "E01-REQ-21", "E01-REQ-22", "E01-REQ-23", "E01-REQ-24", "E01-REQ-25"]
+okrs = ["OKR-1", "OKR-3", "OKR-6"]
+invariants = ["INV-2", "INV-7", "INV-11"]
+context = ["_bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md", "_bmad-output/initiative-posh-fulfill-v2/analysis/phan-tich-app-cu.md"]
+after = [1]
+hitl = false
+risk = "high"
+refine = true

@@ -1,0 +1,29 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Thành viên đăng nhập bằng Google trên app đã deploy"
+description = "Dựng nền app (repo, Vercel, Supabase) và cho mỗi thành viên đăng nhập bằng Google của mình; admin quản lý người dùng. Một người tạo project Supabase, cấu hình OAuth client và biến môi trường Vercel."
+verify = "Trên bản deploy, email trong Test users đăng nhập được, email khác bị từ chối; người làm fulfill gọi lệnh admin nhận 403."
+covers = ["E05-REQ-01", "E05-REQ-02", "E05-REQ-03", "E05-REQ-04", "E05-REQ-05", "E05-REQ-06", "E05-REQ-07", "E05-REQ-08", "E05-REQ-09", "E05-REQ-10", "E05-REQ-11", "E05-REQ-17"]
+okrs = ["OKR-6"]
+invariants = ["INV-6", "INV-10"]
+context = ["_bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md"]
+after = []
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Admin lưu cài đặt chung, giá vốn và ánh xạ cột sheet Team"
+description = "Admin sửa Shop → mã acc, sheet và thư mục Drive đích, giá vốn và Ánh xạ cột trong app, rồi kiểm ánh xạ với dòng tiêu đề sheet Team thật."
+verify = "Admin đổi tên một cột trong bản sao sheet Team, sửa Ánh xạ cột, bấm kiểm và không còn cột thiếu; không sửa code."
+covers = ["E05-REQ-11", "E05-REQ-12", "E05-REQ-13", "E05-REQ-14", "E05-REQ-15", "E05-REQ-16", "E05-REQ-17"]
+okrs = ["OKR-5", "OKR-6"]
+invariants = ["INV-6", "INV-10"]
+context = ["_bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md", "_bmad-output/initiative-posh-fulfill-v2/analysis/phan-tich-app-cu.md"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
