@@ -671,7 +671,7 @@ const SOURCE_TEXT = { nguoi: 'nhập tay', catalog: 'theo catalog', tu_dong: 'th
 
 /**
  * E03-REQ-01: một ô sửa được. Lưu khi rời ô hoặc bấm Enter, chỉ khi giá trị đổi; Esc trả lại giá trị cũ.
- * Dòng đã ghi sổ chỉ hiện giá trị (sửa sau ghi sổ thuộc story 3.3).
+ * Dòng đã ghi sổ vẫn sửa được: server mở lại việc đồng bộ để ghi ô đã đổi ra sheet Team (E03-REQ-25).
  */
 function EditCell(p: {
   row: ImportRow
@@ -701,9 +701,6 @@ function EditCell(p: {
     onError: (e) => setError(e.message),
   })
   const source = row.sources[field]
-  if (row.status === 'ledgered')
-    return <span className={p.money ? 'intake__num' : undefined}>{p.money ? usd(row[field]) : server || <span className="intake__muted">—</span>}</span>
-
   const commit = () => {
     const next = value.trim()
     if (next === server || save.isPending) return
@@ -761,17 +758,19 @@ function MissingCell({ row }: { row: ImportRow }) {
   return <span className="ledger__ready">Sẵn sàng</span>
 }
 
-/** E03-REQ-16: trạng thái đồng bộ Drive của dòng đã ghi sổ. */
+/** E03-REQ-16, 24: trạng thái đồng bộ Drive + sheet Team của dòng đã ghi sổ. */
 function SyncNote({ sync }: { sync: RowSync }) {
   if (sync.state === 'done')
     return (
       <span className="intake__note">
-        {sync.driveLink ? (
-          <a href={sync.driveLink} target="_blank" rel="noreferrer">
-            Label trên Drive
-          </a>
-        ) : (
-          'Đã đồng bộ'
+        {sync.sheetRow ? `Đã lên sheet (dòng ${sync.sheetRow})` : 'Đã đồng bộ'}
+        {sync.driveLink && (
+          <>
+            {' · '}
+            <a href={sync.driveLink} target="_blank" rel="noreferrer">
+              Label trên Drive
+            </a>
+          </>
         )}
       </span>
     )

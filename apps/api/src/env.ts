@@ -1,6 +1,6 @@
 import type { Db, User } from '@pf/db'
 import type { DriveClient } from './adapters/drive.ts'
-import type { SheetsReader } from './adapters/sheets.ts'
+import type { SheetsClient } from './adapters/sheets.ts'
 import type { GoogleOAuth } from './auth/google.ts'
 
 export interface AppConfig {
@@ -16,7 +16,7 @@ export interface AppConfig {
 export interface Deps {
   db: Db
   google: GoogleOAuth
-  sheets: SheetsReader
+  sheets: SheetsClient
   drive: DriveClient
   config: AppConfig
 }

@@ -171,9 +171,10 @@ describe('planLedger (E03-REQ-06, 07, 08, INV-8)', () => {
     const plan = planLedger([{ orderId: 'a', itemCount: 2, rows: [row('a1', [], 'ledgered'), row('a2', [], 'ledgered')] }])
     expect(plan).toEqual({ ready: [], held: [] })
   })
-  it('đơn đã ghi sổ một phần có áo mới nháp → giữ lại, không ghi sổ áo mới riêng (INV-8)', () => {
+  it('đơn đã ghi sổ một phần có áo mới nháp đủ ô → ghi sổ áo mới (story 3.3); thiếu ô thì giữ', () => {
     const plan = planLedger([{ orderId: 'a', itemCount: 3, rows: [row('a1', [], 'ledgered'), row('a2', [], 'ledgered'), row('a3')] }])
-    expect(plan).toEqual({ ready: [], held: [{ orderId: 'a', missing: ['ledgeredOrder'] }] })
+    expect(plan).toEqual({ ready: [{ orderId: 'a', rowIds: ['a3'] }], held: [] })
+    expect(planLedger([{ orderId: 'a', itemCount: 2, rows: [row('a1', [], 'ledgered'), row('a2', ['color'])] }]).held).toEqual([{ orderId: 'a', missing: ['color'] }])
   })
   it('ô thiếu gộp của mọi áo, theo thứ tự cố định', () => {
     const plan = planLedger([{ orderId: 'a', itemCount: 2, rows: [row('a1', ['garmentType']), row('a2', ['tracking', 'color'])] }])

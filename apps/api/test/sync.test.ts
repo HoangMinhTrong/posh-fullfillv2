@@ -82,7 +82,7 @@ describe('worker đồng bộ label lên Drive (E03-REQ-10..16, INV-6, INV-11)',
     expect(audits).toHaveLength(1)
     expect(audits[0]).toMatchObject({ actorId: t.fulfillId, entityId: label.id })
 
-    expect(await t.rowSync()).toEqual({ state: 'done', error: null, driveLink: label.driveLink, ledgeredBy: 'fulfill' })
+    expect(await t.rowSync()).toEqual({ state: 'done', error: null, driveLink: label.driveLink, sheetRow: 2, ledgeredBy: 'fulfill' })
     // Chạy lại không thêm file.
     expect(await json(await t.sync())).toEqual({ done: 0, failed: 0, pending: 0 })
     expect(t.drive.state.uploads).toBe(2)
@@ -178,11 +178,11 @@ describe('worker đồng bộ label lên Drive (E03-REQ-10..16, INV-6, INV-11)',
     t.drive.state.failNext = 'unavailable'
     expect(await json(await t.sync())).toEqual({ done: 0, failed: 0, pending: 0 })
     const job = await t.job()
-    expect(job).toMatchObject({ status: 'pending', attempts: 1, lastErrorCode: 'unavailable', lastError: 'Google Drive tạm lỗi, app sẽ thử lại.' })
+    expect(job).toMatchObject({ status: 'pending', attempts: 1, lastErrorCode: 'unavailable', lastError: 'Google tạm lỗi, app sẽ thử lại.' })
     const wait = job.nextAttemptAt.getTime() - Date.now()
     expect(wait).toBeGreaterThan(60_000)
     expect(wait).toBeLessThan(3 * 60_000)
-    expect(await t.rowSync()).toMatchObject({ state: 'pending', error: 'Google Drive tạm lỗi, app sẽ thử lại.' })
+    expect(await t.rowSync()).toMatchObject({ state: 'pending', error: 'Google tạm lỗi, app sẽ thử lại.' })
 
     await t.db.update(outboxJobs).set({ attempts: 7, nextAttemptAt: sql`now()` })
     t.drive.state.failNext = 'no_access'

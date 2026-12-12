@@ -158,7 +158,7 @@ export const fulfillmentRows = pgTable(
     cost: numeric('cost', { precision: 10, scale: 2 }),
     /** Nguồn từng ô: trường → `nguoi` | `catalog` | `tu_dong` (AD-11). Trường không có = chưa ai đặt. */
     sources: jsonb('sources').$type<Sources>().notNull().default({}),
-    /** `draft` = đang điền; `ledgered` = đã ghi sổ, không sửa ở đây nữa (E03-REQ-07, 08). */
+    /** `draft` = đang điền; `ledgered` = đã ghi sổ (E03-REQ-07, 08); sửa dòng đã ghi sổ thì mở lại việc đồng bộ (E03-REQ-25). */
     status: text('status').$type<'draft' | 'ledgered'>().notNull().default('draft'),
     ledgeredBy: uuid('ledgered_by').references(() => users.id),
     ledgeredAt: timestamp('ledgered_at', { withTimezone: true }),
@@ -261,3 +261,29 @@ export const labels = pgTable(
 ).enableRLS()
 
 export type User = typeof users.$inferSelect
+
+/**
+ * Dòng sheet Team của một Dòng fulfill (story 3.3, AD-8, E03-REQ-22..24). Một dòng fulfill tối đa một dòng sheet (INV-2):
+ * dòng sheet mang developer metadata `pf_row_id` = `row_id`; `sheet_row` là số dòng lúc ghi (người sắp xếp thì đổi, tìm lại theo metadata).
+ * `values`: ảnh chụp giá trị từng trường đã ghi, đúng chuỗi gửi Google; lần ghi sau chỉ ghi ô khác ảnh chụp.
+ */
+export const sheetRowLinks = pgTable('sheet_row_links', {
+  rowId: uuid('row_id')
+    .primaryKey()
+    .references(() => fulfillmentRows.id),
+  sheetId: text('sheet_id').notNull(),
+  tab: text('tab').notNull(),
+  sheetRow: integer('sheet_row').notNull(),
+  values: jsonb('values').$type<Record<string, string>>().notNull(),
+  syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+}).enableRLS()
+
+/**
+ * Khoá ngắn giữa các worker (story 3.3): `sheet-append` = chỉ một worker chọn chỗ thêm dòng sheet ở một thời điểm.
+ * Quá `until` thì worker khác lấy được (worker chết không giữ khoá mãi). Không giữ transaction trong lúc gọi Google.
+ */
+export const syncLeases = pgTable('sync_leases', {
+  name: text('name').primaryKey(),
+  holder: text('holder').notNull(),
+  until: timestamp('until', { withTimezone: true }).notNull(),
+}).enableRLS()

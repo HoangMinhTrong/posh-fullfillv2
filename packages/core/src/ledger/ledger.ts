@@ -150,12 +150,11 @@ export function applyEdit(row: EditableRow, patch: RowPatch, costs: readonly Cos
 // ---------- dòng sẵn sàng ----------
 
 /** Ô thiếu, theo thứ tự hiện cho người. `bundleItems`: đơn chưa nạp đủ áo. */
-export const MISSING_KEYS = ['order', 'ledgeredOrder', 'label', 'tracking', 'shopCode', 'size', 'color', 'garmentType', 'earning', 'bundleItems'] as const
+export const MISSING_KEYS = ['order', 'label', 'tracking', 'shopCode', 'size', 'color', 'garmentType', 'earning', 'bundleItems'] as const
 export type MissingKey = (typeof MISSING_KEYS)[number]
 
 export const MISSING_LABEL: Record<MissingKey, string> = {
   order: 'Đơn chưa có trong orders.json',
-  ledgeredOrder: 'Đơn đã ghi sổ một phần',
   label: 'Label',
   tracking: 'Tracking',
   shopCode: 'Mã acc',
@@ -227,6 +226,7 @@ export interface LedgerPlan {
  * E03-REQ-06, 07, 08, INV-8: chia đơn thành ghi sổ được / giữ lại. Theo đơn, không theo dòng.
  * - Đơn không còn dòng nháp: bỏ qua (ghi sổ một lần).
  * - Đơn chưa đủ dòng theo `itemCount`, hoặc một dòng nháp còn thiếu ô: giữ cả đơn.
+ * - Đơn đã ghi sổ một phần (áo nạp thêm sau): ghi sổ các áo nháp khi đủ ô; worker ghi chúng thành dòng sheet mới (story 3.3).
  */
 export function planLedger(orders: readonly LedgerOrderInput[]): LedgerPlan {
   const plan: LedgerPlan = { ready: [], held: [] }
@@ -235,8 +235,6 @@ export function planLedger(orders: readonly LedgerOrderInput[]): LedgerPlan {
     if (drafts.length === 0) continue
     const missing = new Set<MissingKey>(drafts.flatMap((r) => r.missing))
     if (o.rows.length < o.itemCount) missing.add('bundleItems')
-    // INV-8: đơn đã ghi sổ một phần (nạp thêm áo sau khi ghi sổ) không ghi sổ áo mới riêng lẻ; sửa sau ghi sổ thuộc story 3.3.
-    if (drafts.length < o.rows.length) missing.add('ledgeredOrder')
     if (missing.size > 0) plan.held.push({ orderId: o.orderId, missing: MISSING_KEYS.filter((k) => missing.has(k)) })
     else plan.ready.push({ orderId: o.orderId, rowIds: drafts.map((r) => r.id) })
   }

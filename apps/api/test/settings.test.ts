@@ -13,7 +13,7 @@ async function withAdmin() {
   const member = await t.login('member@example.com')
   const adminId = (await json(await t.get('/api/me', admin.cookie))).user.id as string
   // Sheet Team giả mang tiêu đề app cũ từ cột B.
-  t.sheets.tabs[DEFAULT_GENERAL.sheetId] = { [DEFAULT_GENERAL.tabName]: ['', ...OLD_HEADER] }
+  t.sheets.tabs[DEFAULT_GENERAL.sheetId] = { [DEFAULT_GENERAL.tabName]: [['', ...OLD_HEADER]] }
   return { ...t, admin: admin.cookie, member: member.cookie, adminId }
 }
 
@@ -248,14 +248,14 @@ describe('kiểm với sheet Team (E05-REQ-15, 17)', () => {
 
   it('sheet không còn cột "Tracking" → missing = ["Tracking"]', async () => {
     const t = await withAdmin()
-    t.sheets.tabs[DEFAULT_GENERAL.sheetId]![DEFAULT_GENERAL.tabName] = OLD_HEADER.filter((h) => h !== 'Tracking')
+    t.sheets.tabs[DEFAULT_GENERAL.sheetId]![DEFAULT_GENERAL.tabName] = [OLD_HEADER.filter((h) => h !== 'Tracking')]
     const body = await json(await t.post(`${S}/columns/check`, { columns: DEFAULT_COLUMN_MAP }, t.admin))
     expect(body.missing).toEqual(['Tracking'])
   })
 
   it('OKR-5: sheet đổi tên cột → sửa ánh xạ đang sửa, kiểm lại hết thiếu, rồi lưu', async () => {
     const t = await withAdmin()
-    t.sheets.tabs[DEFAULT_GENERAL.sheetId]![DEFAULT_GENERAL.tabName] = OLD_HEADER.map((h) => (h === 'Tracking' ? 'Tracking số' : h))
+    t.sheets.tabs[DEFAULT_GENERAL.sheetId]![DEFAULT_GENERAL.tabName] = [OLD_HEADER.map((h) => (h === 'Tracking' ? 'Tracking số' : h))]
     expect((await json(await t.post(`${S}/columns/check`, { columns: DEFAULT_COLUMN_MAP }, t.admin))).missing).toEqual(['Tracking'])
     const edited = { ...DEFAULT_COLUMN_MAP, tracking: 'Tracking số' }
     expect((await json(await t.post(`${S}/columns/check`, { columns: edited }, t.admin))).missing).toEqual([])
@@ -266,7 +266,7 @@ describe('kiểm với sheet Team (E05-REQ-15, 17)', () => {
 
   it('E05-REQ-17: tiêu đề đổi chỗ, khác hoa thường, thừa khoảng trắng → đúng chỉ số', async () => {
     const t = await withAdmin()
-    t.sheets.tabs[DEFAULT_GENERAL.sheetId]![DEFAULT_GENERAL.tabName] = ['  TRACKING ', ...OLD_HEADER.filter((h) => h !== 'Tracking').map((h) => ` ${h.toLowerCase()}`)]
+    t.sheets.tabs[DEFAULT_GENERAL.sheetId]![DEFAULT_GENERAL.tabName] = [['  TRACKING ', ...OLD_HEADER.filter((h) => h !== 'Tracking').map((h) => ` ${h.toLowerCase()}`)]]
     const body = await json(await t.post(`${S}/columns/check`, { columns: DEFAULT_COLUMN_MAP }, t.admin))
     expect(body.missing).toEqual([])
     expect(body.index.tracking).toBe(0)
@@ -275,7 +275,7 @@ describe('kiểm với sheet Team (E05-REQ-15, 17)', () => {
 
   it('dùng ID sheet + tab đã lưu ở cài đặt chung', async () => {
     const t = await withAdmin()
-    t.sheets.tabs[DEFAULT_GENERAL.sheetId]!['Team B'] = ['Month']
+    t.sheets.tabs[DEFAULT_GENERAL.sheetId]!['Team B'] = [['Month']]
     await t.put(`${S}/general`, { ...DEFAULT_GENERAL, tabName: 'Team B' }, t.admin)
     const body = await json(await t.post(`${S}/columns/check`, { columns: DEFAULT_COLUMN_MAP }, t.admin))
     expect(body.tabName).toBe('Team B')

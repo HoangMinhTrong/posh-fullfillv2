@@ -18,6 +18,9 @@ describe('dayFolder', () => {
 describe('nextAttempt (E03-REQ-11, 16)', () => {
   it('relogin: không tăng attempts, 15 phút, vẫn pending', () => {
     expect(nextAttempt(3, 'relogin')).toEqual({ status: 'pending', attempts: 3, delayMin: 15 })
+    // INV-4: sheet thiếu cột → chờ admin sửa, không tính là một lần thử.
+    expect(nextAttempt(3, 'missing_columns')).toEqual({ status: 'pending', attempts: 3, delayMin: 15 })
+    expect(nextAttempt(3, 'settings')).toEqual({ status: 'pending', attempts: 3, delayMin: 15 })
   })
   it('lỗi khác: +1, hẹn min(2^n, 60) phút', () => {
     expect(nextAttempt(0, 'unavailable')).toEqual({ status: 'pending', attempts: 1, delayMin: 2 })

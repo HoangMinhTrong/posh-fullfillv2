@@ -1,10 +1,21 @@
-// Quy tắc worker đồng bộ (story 3.2): tên file và thư mục trên Drive, lịch thử lại. Hàm thuần (AD-13).
+// Quy tắc worker đồng bộ (story 3.2, 3.3): tên file và thư mục trên Drive, lịch thử lại. Hàm thuần (AD-13).
 
 /**
  * Lý do lỗi đồng bộ. `relogin`: token người ghi sổ hết hạn hoặc chưa có (AD-6).
  * `label_missing`: đơn không còn label trong app; `internal`: lỗi trong app (DB…), không phải Google.
+ * `missing_columns`: sheet Team thiếu cột trong Ánh xạ cột (INV-4); `settings`: cài đặt chung thiếu (shop chưa có mã acc); `sheet_*`: sheet Team không có hoặc không có quyền.
  */
-export type SyncFailure = 'relogin' | 'no_access' | 'not_found' | 'unavailable' | 'label_missing' | 'internal'
+export type SyncFailure =
+  | 'relogin'
+  | 'no_access'
+  | 'not_found'
+  | 'unavailable'
+  | 'label_missing'
+  | 'internal'
+  | 'missing_columns'
+  | 'settings'
+  | 'sheet_not_found'
+  | 'sheet_no_access'
 
 /** Quá số lần này thì việc thành `failed` (E03-REQ-16). */
 export const MAX_SYNC_ATTEMPTS = 8
@@ -30,9 +41,12 @@ export interface NextAttempt {
   delayMin: number
 }
 
-/** Sau một lần lỗi: `relogin` giữ số lần, hẹn 15 phút; lỗi khác +1 lần, hẹn `min(2^n, 60)` phút, tới 8 lần thì `failed`. */
+/**
+ * Sau một lần lỗi: `relogin`, `missing_columns`, `settings` (chờ người sửa) giữ số lần, hẹn 15 phút;
+ * lỗi khác +1 lần, hẹn `min(2^n, 60)` phút, tới 8 lần thì `failed`.
+ */
 export function nextAttempt(attempts: number, reason: SyncFailure): NextAttempt {
-  if (reason === 'relogin') return { status: 'pending', attempts, delayMin: RELOGIN_DELAY_MIN }
+  if (reason === 'relogin' || reason === 'missing_columns' || reason === 'settings') return { status: 'pending', attempts, delayMin: RELOGIN_DELAY_MIN }
   const n = attempts + 1
   return { status: n >= MAX_SYNC_ATTEMPTS ? 'failed' : 'pending', attempts: n, delayMin: Math.min(2 ** n, 60) }
 }
@@ -42,7 +56,14 @@ export const SYNC_ERROR_TEXT: Record<SyncFailure, string> = {
   relogin: 'Cần đăng nhập lại để cấp quyền Google.',
   no_access: 'Tài khoản Google của người ghi sổ không có quyền ghi thư mục label trên Drive.',
   not_found: 'Không tìm thấy thư mục label trên Drive (kiểm ID thư mục trong Cài đặt).',
-  unavailable: 'Google Drive tạm lỗi, app sẽ thử lại.',
+  unavailable: 'Google tạm lỗi, app sẽ thử lại.',
   label_missing: 'Đơn không còn label trong app.',
   internal: 'Lỗi trong app khi đồng bộ, app sẽ thử lại.',
+  missing_columns: 'Sheet Team thiếu cột.',
+  settings: 'Cài đặt chung còn thiếu, admin cần sửa.',
+  sheet_not_found: 'Không tìm thấy sheet Team hoặc tab (kiểm ID sheet và tên tab trong Cài đặt).',
+  sheet_no_access: 'Tài khoản Google của người ghi sổ không có quyền sửa sheet Team.',
 }
+
+/** INV-4: lời báo nêu tên cột thiếu. */
+export const missingColumnsText = (names: readonly string[]) => `Sheet Team thiếu cột: ${names.join(', ')}`

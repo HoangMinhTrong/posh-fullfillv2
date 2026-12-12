@@ -1,10 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Db } from '@pf/db'
 import { createTestDb } from '@pf/db/testing'
-import { DEFAULT_GENERAL, type SyncFailure } from '@pf/core'
+import { DEFAULT_GENERAL, SHEET_FIELDS, type SyncFailure } from '@pf/core'
 import { createApp } from '../src/app.ts'
 import { DriveError, type DriveClient } from '../src/adapters/drive.ts'
-import { SheetsError, type SheetsFailure, type SheetsReader } from '../src/adapters/sheets.ts'
+import { SheetsError, type SheetCell, type SheetsClient, type SheetsFailure } from '../src/adapters/sheets.ts'
 import { GoogleAuthError, type GoogleOAuth } from '../src/auth/google.ts'
 
 export const ADMIN_EMAIL = 'boss@example.com'
@@ -24,16 +24,41 @@ export const fakeGoogle: GoogleOAuth = {
 }
 
 /**
- * Sheets giả: `tabs[sheetId][tab]` = dòng tiêu đề. Sheet không có → `sheet_not_found`, tab không có → `tab_not_found`.
- * `failNext` buộc lần gọi kế tiếp lỗi. `calls` ghi lại mọi lần gọi để kiểm chỉ có lệnh đọc.
+ * Sheets giả trong bộ nhớ: `tabs[sheetId][tab]` = lưới ô, `grid[i][j]` = dòng i + 1, cột j (0 = A); dòng 1 là tiêu đề.
+ * Sheet không có → `sheet_not_found`, tab không có → `tab_not_found`. `failNext` buộc lần gọi kế tiếp lỗi.
+ * `calls`: mọi lần đọc tiêu đề bằng refresh token (route kiểm cột). `ops`: mọi lệnh của worker (tên lệnh), để kiểm chỉ có lệnh cho phép.
+ * `writes`: từng lần `writeCells`. `metadata`: `pf_row_id` → dòng (đi theo dòng như Google). `merges`: các lần gộp ô.
  */
 export function fakeSheets(google: GoogleOAuth = fakeGoogle) {
   const state = {
-    tabs: {} as Record<string, Record<string, string[]>>,
+    tabs: {} as Record<string, Record<string, string[][]>>,
     failNext: null as SheetsFailure | null,
     calls: [] as { refreshToken: string; sheetId: string; tab: string }[],
+    ops: [] as string[],
+    writes: [] as SheetCell[][],
+    metadata: [] as { sheetId: string; tab: string; id: string; row: number }[],
+    merges: [] as { sheetId: string; tab: string; start: number; n: number; cols: number[] }[],
   }
-  const reader: SheetsReader = {
+  const grid = (sheetId: string, tab: string) => {
+    if (state.failNext) {
+      const reason = state.failNext
+      state.failNext = null
+      throw new SheetsError(reason)
+    }
+    const sheet = state.tabs[sheetId]
+    if (!sheet) throw new SheetsError('sheet_not_found')
+    const g = sheet[tab]
+    if (!g) throw new SheetsError('tab_not_found')
+    return g
+  }
+  const op = async (name: string, token: string, signal?: AbortSignal) => {
+    state.ops.push(name)
+    if (!token.startsWith('at-')) throw new SheetsError('relogin')
+    if (signal?.aborted) throw new SheetsError('unavailable', 'aborted')
+    // Nhường lượt: hai worker song song xen kẽ nhau thật.
+    await new Promise((r) => setTimeout(r, 1))
+  }
+  const client: SheetsClient = {
     async readHeaderRow(refreshToken, sheetId, tab) {
       state.calls.push({ refreshToken, sheetId, tab })
       try {
@@ -41,20 +66,50 @@ export function fakeSheets(google: GoogleOAuth = fakeGoogle) {
       } catch (e) {
         throw new SheetsError(e instanceof GoogleAuthError ? 'relogin' : 'unavailable')
       }
-      if (state.failNext) {
-        const reason = state.failNext
-        state.failNext = null
-        throw new SheetsError(reason)
+      return [...(grid(sheetId, tab)[0] ?? [])]
+    },
+    async readHeader(token, sheetId, tab, signal) {
+      await op('readHeader', token, signal)
+      return [...(grid(sheetId, tab)[0] ?? [])]
+    },
+    async readColumns(token, sheetId, tab, cols, signal) {
+      await op('readColumns', token, signal)
+      const g = grid(sheetId, tab)
+      // Như Google: cắt ô trống ở cuối cột.
+      return cols.map((c) => {
+        const col = g.map((r) => r[c] ?? '')
+        while (col.length && col[col.length - 1] === '') col.pop()
+        return col
+      })
+    },
+    async findRowsByMetadata(token, sheetId, tab, ids, signal) {
+      await op('findRowsByMetadata', token, signal)
+      grid(sheetId, tab)
+      return new Map(state.metadata.filter((m) => m.sheetId === sheetId && m.tab === tab && ids.includes(m.id)).map((m) => [m.id, m.row]))
+    },
+    async writeCells(token, sheetId, tab, cells, signal) {
+      await op('writeCells', token, signal)
+      const g = grid(sheetId, tab)
+      for (const c of cells) {
+        while (g.length < c.row) g.push([])
+        const row = g[c.row - 1]!
+        while (row.length <= c.col) row.push('')
+        row[c.col] = c.value
       }
-      const sheet = state.tabs[sheetId]
-      if (!sheet) throw new SheetsError('sheet_not_found')
-      const row = sheet[tab]
-      if (!row) throw new SheetsError('tab_not_found')
-      return [...row]
+      state.writes.push(cells)
+    },
+    async tagAndMerge(token, sheetId, tab, req, signal) {
+      await op('tagAndMerge', token, signal)
+      grid(sheetId, tab)
+      for (const r of req.rows) state.metadata.push({ sheetId, tab, id: r.id, row: r.row })
+      for (const m of req.merges) state.merges.push({ sheetId, tab, ...m })
     },
   }
-  return { reader, state }
+  return { client, state }
 }
+
+/** Tiêu đề sheet Team như app cũ (`rows.ts` HEADER): cột A trống, Month ở B … Tracking ở AB. */
+export const TEAM_HEADER = ['', ...SHEET_FIELDS.map((f) => f.header)]
 
 /**
  * Drive giả trong bộ nhớ: `items` = mọi thư mục và file (`roots` là thư mục gốc có sẵn).
@@ -136,9 +191,11 @@ export async function setup() {
     jobSecret: JOB_SECRET,
   }
   const sheets = fakeSheets()
+  // Sheet Team mặc định: chỉ có dòng tiêu đề.
+  sheets.state.tabs[DEFAULT_GENERAL.sheetId] = { [DEFAULT_GENERAL.tabName]: [[...TEAM_HEADER]] }
   // Thư mục label mặc định trong cài đặt chung (DEFAULT_GENERAL.labelFolderId).
   const drive = fakeDrive([DEFAULT_GENERAL.labelFolderId])
-  const deps = { db, google: fakeGoogle, sheets: sheets.reader, drive: drive.client, config }
+  const deps = { db, google: fakeGoogle, sheets: sheets.client, drive: drive.client, config }
   const app = createApp(deps)
 
   /** Chạy trọn luồng đăng nhập, trả cookie phiên. */

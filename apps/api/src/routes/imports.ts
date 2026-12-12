@@ -2,8 +2,8 @@
 // tách bundle và chống trùng bằng hàm trong `core`, ghi sổ trong một transaction (AD-3, AD-4, INV-2, INV-6).
 // Không gọi Poshmark (INV-7).
 import { createHash } from 'node:crypto'
-import { OUTBOX_SYNC, SHOP_NAME, importWindow, parseOrdersFile, planImport, type SkippedOrder } from '@pf/core'
-import { auditLog, fulfillmentRows, importBatches, orders, outboxJobs, users, type Db } from '@pf/db'
+import { OUTBOX_SYNC, SHOP_NAME, completeGeneral, importWindow, parseOrdersFile, planImport, type GeneralSettings, type SkippedOrder } from '@pf/core'
+import { auditLog, fulfillmentRows, importBatches, orders, outboxJobs, sheetRowLinks, users, type Db } from '@pf/db'
 import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
@@ -11,6 +11,7 @@ import type { AppEnv, Deps } from '../env.ts'
 import { fail, log } from '../errors.ts'
 import { labelByOrder, labelsOfBatches, labelsOfOrders } from './labels.ts'
 import { readiness, shopCodes } from './rows.ts'
+import { readSetting } from './settings.ts'
 
 /** Nội dung `orders.json` lớn nhất nhận (khoảng 2.000 đơn). Vercel nhận thân request tới 4,5 MB. */
 const MAX_CONTENT = 3_000_000
@@ -247,12 +248,25 @@ async function readWindow(db: Db, window: string[]) {
       : []
     ).map((j) => [j.orderId, j]),
   )
-  const syncView = (orderId: string) => {
+  // E03-REQ-24: số dòng sheet Team lúc ghi gần nhất của từng dòng.
+  const ledgeredIds = rows.filter((r) => r.status === 'ledgered').map((r) => r.id)
+  // Chỉ dòng ghi vào sheet + tab đang cài đặt.
+  const general = completeGeneral((await readSetting(db, 'general'))?.value as Partial<GeneralSettings>)
+  const sheetRows = new Map(
+    (ledgeredIds.length
+      ? await db
+          .select({ rowId: sheetRowLinks.rowId, sheetRow: sheetRowLinks.sheetRow })
+          .from(sheetRowLinks)
+          .where(and(inArray(sheetRowLinks.rowId, ledgeredIds), eq(sheetRowLinks.sheetId, general.sheetId), eq(sheetRowLinks.tab, general.tabName)))
+      : []
+    ).map((l) => [l.rowId, l.sheetRow]),
+  )
+  const syncView = (orderId: string, rowId: string) => {
     const j = jobs.get(orderId)
     if (!j) return null
     // `pending` kèm `error`: lỗi tạm, đang chờ thử lại.
     const state = j.status === 'pending' && j.lastErrorCode === 'relogin' ? 'relogin' : j.status
-    return { state, error: j.lastError, driveLink: byOrder.get(orderId)?.driveLink ?? null, ledgeredBy: name(j.createdBy) }
+    return { state, error: j.lastError, driveLink: byOrder.get(orderId)?.driveLink ?? null, sheetRow: sheetRows.get(rowId) ?? null, ledgeredBy: name(j.createdBy) }
   }
   const labelView = (l: (typeof batchLabels)[number]) => ({ id: l.id, fileName: l.fileName, tracking: l.tracking, trackingSource: l.trackingSource, review: l.review })
 
@@ -293,8 +307,8 @@ async function readWindow(db: Db, window: string[]) {
         missing: missing.get(r.id) ?? [],
         /** Ô thiếu gộp của đơn khi đơn bị giữ (bundle: áo khác thiếu, hoặc chưa nạp đủ áo) (INV-8). */
         orderMissing: r.status === 'draft' ? (heldOrders.get(r.orderId) ?? []) : [],
-        /** Đồng bộ Drive của đơn đã ghi sổ; null = dòng nháp. */
-        sync: r.status === 'ledgered' ? syncView(r.orderId) : null,
+        /** Đồng bộ Drive + sheet Team của đơn đã ghi sổ; null = dòng nháp. */
+        sync: r.status === 'ledgered' ? syncView(r.orderId, r.id) : null,
       }
     }),
     /** Để trình duyệt so SHA-256 và bỏ qua label không đổi (E01-REQ-22). */

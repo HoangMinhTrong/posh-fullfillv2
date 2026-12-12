@@ -1,8 +1,9 @@
-// Sửa ô của Dòng fulfill và ghi sổ dòng sẵn sàng (E03-REQ-01..09). Quy tắc nằm trong `core/ledger`;
+// Sửa ô của Dòng fulfill và ghi sổ dòng sẵn sàng (E03-REQ-01..09, 25). Quy tắc nằm trong `core/ledger`;
 // route chỉ đọc, khoá, ghi trong một transaction và ghi nhật ký (AD-4, AD-7, INV-2, INV-5, INV-6, INV-8).
 // Không gọi Google trong lúc ghi sổ: `POST /sync` chạy worker outbox (story 3.2) cho việc của chính người gọi.
 import {
   EDITABLE_FIELDS,
+  MISSING_LABEL,
   MONEY_FIELDS,
   OUTBOX_SYNC,
   TEXT_FIELDS,
@@ -105,7 +106,8 @@ export function rowRoutes(deps: Deps) {
   const { db } = deps
   return (
     new Hono<AppEnv>()
-      // E03-REQ-01..04: sửa ô của một dòng nháp. Mỗi ô đổi một dòng nhật ký.
+      // E03-REQ-01..04, 25: sửa ô của một dòng. Mỗi ô đổi một dòng nhật ký.
+      // Dòng đã ghi sổ: mở lại việc đồng bộ của đơn để worker ghi ô đã đổi ra sheet Team.
       .patch('/:id', async (c) => {
         const id = c.req.param('id')
         const parsed = patchSchema.safeParse(await c.req.json().catch(() => null))
@@ -117,9 +119,15 @@ export function rowRoutes(deps: Deps) {
           // Khoá dòng: hai người sửa cùng lúc, hoặc sửa trong lúc ghi sổ, phải chờ nhau.
           const [row] = await tx.select(rowColumns).from(fulfillmentRows).where(eq(fulfillmentRows.id, id)).for('update')
           if (!row) return { kind: 'not_found' as const }
-          if (row.status !== 'draft') return { kind: 'ledgered' as const }
           const result = applyEdit(row, parsed.data, await readCosts(tx))
           if (!result.ok) return { kind: 'invalid' as const, error: result.error }
+          // Dòng đã ghi sổ: không cho xoá ô bắt buộc (size, màu, loại áo, earning dòng 1), kẻo ô trên sheet bị xoá theo.
+          if (row.status === 'ledgered') {
+            const ctx = { hasLabel: true, tracking: 'x', shopCode: 'x', placeholder: false }
+            const before = missingFields(row, ctx)
+            const lost = missingFields({ ...result.row, itemNo: row.itemNo }, ctx).find((k) => !before.includes(k))
+            if (lost) return { kind: 'invalid' as const, error: `Dòng đã ghi sổ không được để trống ${MISSING_LABEL[lost]}.` }
+          }
           if (result.changes.length === 0) return { kind: 'ok' as const, row, changes: [] }
           const next = result.row
           const values = Object.fromEntries(result.changes.map((ch) => [ch.field, next[ch.field]]))
@@ -134,11 +142,16 @@ export function rowRoutes(deps: Deps) {
           await tx.insert(auditLog).values(
             result.changes.map((ch) => ({ actorId: actor.id, entity: 'fulfillment_row', entityId: id, field: ch.field, oldValue: audit(ch.field, ch.oldValue), newValue: audit(ch.field, ch.newValue) })),
           )
+          // E03-REQ-25: đến hạn ngay, đếm lại từ đầu; xoá `locked_until` để worker đang chạy việc này bỏ kết quả cũ.
+          if (row.status === 'ledgered')
+            await tx
+              .update(outboxJobs)
+              .set({ status: 'pending', attempts: 0, nextAttemptAt: sql`now()`, lastError: null, lastErrorCode: null, lockedUntil: null, updatedAt: sql`now()` })
+              .where(and(eq(outboxJobs.orderId, row.orderId), eq(outboxJobs.kind, OUTBOX_SYNC)))
           return { kind: 'ok' as const, row: saved!, changes: result.changes }
         })
 
         if (out.kind === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Không có dòng này.')
-        if (out.kind === 'ledgered') return fail(c, 409, 'ROW_LEDGERED', 'Dòng này đã ghi sổ nên không sửa ở đây được nữa.')
         if (out.kind === 'invalid') return fail(c, 400, 'INVALID_INPUT', out.error)
         log('rows.edited', { user_id: actor.id, row_id: id, fields: out.changes.map((ch) => ch.field) })
         return c.json({ row: out.row })
@@ -191,12 +204,16 @@ export function rowRoutes(deps: Deps) {
                 .returning({ id: fulfillmentRows.id, orderId: fulfillmentRows.orderId })
             : []
           const ledgeredOrders = [...new Set(ledgered.map((r) => r.orderId))]
-          // AD-7: một việc đồng bộ mỗi đơn; đã có thì thôi (E03-REQ-08).
+          // AD-7: một việc đồng bộ mỗi đơn (E03-REQ-08). Đơn đã có việc (áo nạp thêm sau ghi sổ): mở lại việc đó,
+          // worker dùng token của người vừa ghi sổ.
           if (ledgeredOrders.length > 0)
             await tx
               .insert(outboxJobs)
               .values(ledgeredOrders.map((orderId) => ({ orderId, kind: OUTBOX_SYNC, createdBy: actor.id })))
-              .onConflictDoNothing()
+              .onConflictDoUpdate({
+                target: [outboxJobs.orderId, outboxJobs.kind],
+                set: { status: 'pending', attempts: 0, nextAttemptAt: sql`now()`, lastError: null, lastErrorCode: null, lockedUntil: null, createdBy: actor.id, updatedAt: sql`now()` },
+              })
           if (ledgered.length > 0)
             await tx
               .insert(auditLog)

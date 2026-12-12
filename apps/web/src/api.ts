@@ -111,7 +111,7 @@ export interface ImportRow {
   missing: MissingKey[]
   /** Đơn bị giữ: ô thiếu gộp của mọi áo (bundle). */
   orderMissing: MissingKey[]
-  /** Đồng bộ Drive của dòng đã ghi sổ; null = dòng nháp. */
+  /** Đồng bộ Drive + sheet Team của dòng đã ghi sổ; null = dòng nháp. */
   sync: RowSync | null
 }
 
@@ -120,6 +120,8 @@ export interface RowSync {
   state: 'pending' | 'done' | 'failed' | 'relogin'
   error: string | null
   driveLink: string | null
+  /** Số dòng trên sheet Team lúc ghi gần nhất; null = chưa lên sheet. */
+  sheetRow: number | null
   /** Người ghi sổ: worker dùng token Google của người này. */
   ledgeredBy: string
 }

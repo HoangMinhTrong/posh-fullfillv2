@@ -231,12 +231,10 @@ describe('POST /api/rows/ledger (E03-REQ-06..09)', () => {
     expect(await t.jobs()).toHaveLength(2)
     expect(await t.db.select().from(auditLog).where(and(eq(auditLog.entity, 'fulfillment_row'), eq(auditLog.field, 'status')))).toHaveLength(3)
 
-    // Dòng đã ghi sổ không sửa được ở đây (409), không đổi gì.
+    // E03-REQ-25: dòng đã ghi sổ vẫn sửa được, vẫn là ledgered (chi tiết trong sheet-sync.test.ts).
     const ledgeredId = await t.rowId(SINGLE_L)
-    const locked = await t.edit(ledgeredId, { color: 'White' })
-    expect(locked.status).toBe(409)
-    expect((await json(locked)).error.code).toBe('ROW_LEDGERED')
-    expect((await t.rowsOf(SINGLE_L))[0]!.color).toBe('Black')
+    expect((await t.edit(ledgeredId, { color: 'White' })).status).toBe(200)
+    expect((await t.rowsOf(SINGLE_L))[0]).toMatchObject({ color: 'White', status: 'ledgered' })
 
     // Trang Nạp đơn: dòng hiện đã ghi sổ, người ghi sổ.
     const v = await t.view()
@@ -296,7 +294,7 @@ describe('POST /api/rows/ledger (E03-REQ-06..09)', () => {
     expect(after).toMatchObject({ title: 'Áo lạc', size: 'L', earning: '20.00', status: 'draft' })
   })
 
-  it('lô đã ghi sổ hết, nạp thêm áo cho bundle → ledgered_at của lô xoá; áo mới không ghi sổ riêng (INV-8)', async () => {
+  it('lô đã ghi sổ hết, nạp thêm áo cho bundle → ledgered_at của lô xoá; áo mới đủ ô ghi sổ được, việc của đơn mở lại', async () => {
     const t = await withBatch()
     for (const id of ORDER_IDS) {
       await t.sendLabel(id)
@@ -315,11 +313,13 @@ describe('POST /api/rows/ledger (E03-REQ-06..09)', () => {
     const [batch] = await t.db.select().from(importBatches).where(eq(importBatches.id, t.batchId))
     expect(batch!.ledgeredAt).toBeNull()
 
+    await t.db.update(outboxJobs).set({ status: 'done', attempts: 3 }).where(eq(outboxJobs.orderId, BUNDLE))
     await t.edit(await t.rowId(BUNDLE, 3), { color: 'Black', garmentType: 'Hoodie' })
     const body = await json(await t.ledger())
-    expect(body.ledgered).toBe(0)
-    expect(body.held).toEqual([{ orderId: BUNDLE, buyer: 'buyer_142_3', missing: ['ledgeredOrder'] }])
-    expect((await t.rowsOf(BUNDLE))[2]!.status).toBe('draft')
+    expect(body).toMatchObject({ ledgered: 1, orders: 1, held: [] })
+    expect((await t.rowsOf(BUNDLE))[2]!.status).toBe('ledgered')
+    // Không thêm việc thứ hai; việc của đơn mở lại.
     expect(await t.jobs()).toHaveLength(5)
+    expect((await t.jobs()).find((j) => j.orderId === BUNDLE)).toMatchObject({ status: 'pending', attempts: 0 })
   })
 })
