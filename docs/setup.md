@@ -113,6 +113,14 @@ Thấy dòng "Đã chạy migration" là xong. Mỗi lần có migration mới, 
 3. Ghi sổ vài đơn. Cột **Thiếu** của dòng đã ghi sổ hiện "Đang đồng bộ…" rồi link **Label trên Drive**. Trong thư mục label (Cài đặt → thư mục Drive label) có thư mục `dd/mm/yyyy` chứa `<buyer>_<tracking>.pdf` (bản 4×6) và `dd/mm/yyyy/goc/` chứa bản gốc cùng tên. Chạy lại không thêm file.
 4. Dòng hiện "Cần đăng nhập lại: <tên>": refresh token của người ghi sổ hết hạn; người đó đăng nhập lại là đồng bộ chạy tiếp. "Lỗi đồng bộ: …": thường là người ghi sổ chưa có quyền sửa thư mục label; app tự thử lại, quá 8 lần thì dừng.
 
+### Đối chiếu sheet Team (story 3.4)
+
+1. Chạy `npm run db:migrate` (migration `0007_reconcile` thêm cột `read_back`, `missing_at`, `reconciled_at` của `sheet_row_links` và bảng `reconcile_runs`).
+2. Chạy lại cả file `scripts/schedule-sync.sql` trong Supabase → SQL Editor: thêm lịch `pf-reconcile` gọi `/api/jobs/reconcile` mỗi 5 phút (`*/5 * * * *`), cùng khoá bí mật với `pf-sync`. Kiểm `select jobname, schedule from cron.job`: có `pf-sync` và `pf-reconcile`.
+3. Lần đối chiếu đầu của mỗi dòng chỉ lưu giá trị đọc lại, không đổi gì trong app. Sau đó, trên bản sao sheet Team, sửa tay một ô Color: trong 5 phút dòng trong app có màu đó, nhật ký ghi ô đó (không có người, `via: sheet`), và lần đồng bộ sau không ghi đè ô.
+4. Xoá một dòng sheet: dòng trong app hiện "Lệch: dòng sheet đã bị xoá", worker không thêm lại dòng.
+5. Admin: Cài đặt → **Tình trạng đồng bộ** hiện việc lỗi kèm lý do, số dòng lệch, số ô lấy từ sheet hôm nay và 7 ngày, lô còn dòng chưa ghi sổ, lần đối chiếu gần nhất. Không ai còn token Google hợp lệ thì lần đối chiếu hiện "Cần đăng nhập lại…".
+
 Tạo lại fixture label đã ẩn (khi cần thêm label thật cho test; kiểm mắt từng PNG trước khi commit):
 
 ```bash

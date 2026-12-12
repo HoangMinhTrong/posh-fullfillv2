@@ -63,7 +63,7 @@ class SyncError extends Error {
   }
 }
 
-const SHEETS_FAILURE: Record<SheetsFailure, SyncFailure> = {
+export const SHEETS_FAILURE: Record<SheetsFailure, SyncFailure> = {
   relogin: 'relogin',
   no_access: 'sheet_no_access',
   sheet_not_found: 'sheet_not_found',
@@ -361,7 +361,7 @@ async function writeSheet(
     )
   const toCells = (row: number, values: SheetCells, keys: readonly SheetFieldKey[]): SheetCell[] => keys.map((k) => ({ row, col: col(k), value: values[k] ?? '' }))
 
-  const snapshots = new Map<string, { sheetRow: number; values: SheetCells }>()
+  const snapshots = new Map<string, { sheetRow: number; values: SheetCells; written: SheetFieldKey[] }>()
   let written = 0
   /**
    * Ghi các nhóm đã có chỗ trên sheet (`found`). Ô tính từ cả nhóm (tổng, dòng đầu không đổi khi thiếu dòng).
@@ -379,8 +379,9 @@ async function writeSheet(
         if (row === undefined) return
         const snap = links.get(r.id)?.values
         if (!snap) unsnapped = true
-        cells.push(...toCells(row, values[i]!, changedFields(values[i]!, snap)))
-        snapshots.set(r.id, { sheetRow: row, values: values[i]! })
+        const keys = changedFields(values[i]!, snap)
+        cells.push(...toCells(row, values[i]!, keys))
+        snapshots.set(r.id, { sheetRow: row, values: values[i]!, written: keys })
       })
       const first = found.get(group[0]!.id)
       if (unsnapped && group.length > 1 && first !== undefined && group.every((r, i) => found.get(r.id) === first + i))
@@ -392,7 +393,8 @@ async function writeSheet(
   }
 
   const all = [...groups.values()]
-  const isFresh = (g: typeof rows) => g.every((r) => !found.has(r.id))
+  // E03-REQ-28: dòng đã có link (đã ghi) mà không còn metadata là người xoá trên sheet: không thêm lại.
+  const isFresh = (g: typeof rows) => g.every((r) => !found.has(r.id) && !links.has(r.id))
   await writePlaced(all.filter((g) => !isFresh(g)))
 
   // Dòng mới (E03-REQ-22): một worker chọn chỗ ở một thời điểm.
@@ -430,10 +432,13 @@ async function writeSheet(
   const saved = await ownedTx(db, job, async (tx) => {
     for (const [rowId, snap] of snapshots) {
       const values = Object.fromEntries(Object.entries(snap.values).filter(([, v]) => v !== ''))
+      // Story 3.4: ô vừa ghi không còn mốc đọc lại; lần đối chiếu sau lấy giá trị hiển thị mới làm mốc, không tính là người sửa.
+      const prev = links.get(rowId)?.readBack
+      const readBack = prev ? Object.fromEntries(Object.entries(prev).filter(([k]) => !snap.written.includes(k as SheetFieldKey))) : null
       await tx
         .insert(sheetRowLinks)
         .values({ rowId, sheetId, tab, sheetRow: snap.sheetRow, values })
-        .onConflictDoUpdate({ target: sheetRowLinks.rowId, set: { sheetId, tab, sheetRow: snap.sheetRow, values, syncedAt: sql`now()` } })
+        .onConflictDoUpdate({ target: sheetRowLinks.rowId, set: { sheetId, tab, sheetRow: snap.sheetRow, values, readBack, missingAt: null, syncedAt: sql`now()` } })
     }
     if (appended.length > 0)
       await tx.insert(auditLog).values(

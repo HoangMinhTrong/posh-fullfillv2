@@ -23,6 +23,7 @@ export function SettingsPage() {
         <h1 id="settings-title">Cài đặt</h1>
         <p>Cài đặt dùng chung cho cả team. Mỗi phần lưu riêng, và mỗi lần lưu đều ghi lại ai đổi gì.</p>
       </div>
+      <SyncHealthPart />
       <GeneralPart />
       <CostsPart />
       <ColumnsPart />
@@ -92,6 +93,50 @@ const ErrorNote = ({ error }: { error: Error | null }) =>
 const NotSavedNote = () => <p className="part__note">Chưa lưu lần nào: đang hiện giá trị của app cũ.</p>
 
 // ---------- cài đặt chung ----------
+
+// ---------- tình trạng đồng bộ (E03-REQ-29, OKR-4) ----------
+
+const when = (iso: string) => new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+
+function SyncHealthPart() {
+  const q = useQuery({ queryKey: ['admin', 'sync-health'], queryFn: api.syncHealth, refetchInterval: 60_000 })
+  return (
+    <Part title="Tình trạng đồng bộ" lede="Việc đồng bộ lỗi, dòng sheet bị lệch, ô người sửa trên sheet và lần đối chiếu gần nhất (mỗi 5 phút).">
+      <Loaded query={q} rows={3}>
+        {(h) => (
+          <ul className="part__note">
+            <li>
+              Việc đồng bộ lỗi (dừng thử lại): {h.failedJobs.count}
+              {h.failedJobs.reasons.length > 0 && (
+                <ul>
+                  {h.failedJobs.reasons.map((r) => (
+                    <li key={r.error}>
+                      {r.count} × {r.error || 'không rõ lý do'}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+            <li>Dòng lệch (dòng sheet đã bị xoá): {h.missingRows}</li>
+            <li>
+              Ô lấy từ sheet vào app: hôm nay {h.pulledToday}, 7 ngày {h.pulled7Days}
+            </li>
+            <li>
+              Lô còn dòng chưa ghi sổ: {h.unledgeredBatches.length === 0 ? 'không có' : h.unledgeredBatches.map((b) => `${b.shop} ${b.date}`).join(', ')}
+            </li>
+            <li>
+              Đối chiếu gần nhất:{' '}
+              {h.lastReconcile
+                ? `${when(h.lastReconcile.startedAt)}, đọc ${h.lastReconcile.rowsChecked} dòng, lấy ${h.lastReconcile.cellsPulled} ô, ${h.lastReconcile.rowsMissing} dòng mất`
+                : 'chưa chạy'}
+              {h.lastReconcile?.error && <span className="intake__flag"> Lỗi: {h.lastReconcile.error}</span>}
+            </li>
+          </ul>
+        )}
+      </Loaded>
+    </Part>
+  )
+}
 
 const GENERAL_KEY = ['settings', 'general']
 

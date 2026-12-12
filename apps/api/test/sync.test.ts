@@ -82,7 +82,7 @@ describe('worker đồng bộ label lên Drive (E03-REQ-10..16, INV-6, INV-11)',
     expect(audits).toHaveLength(1)
     expect(audits[0]).toMatchObject({ actorId: t.fulfillId, entityId: label.id })
 
-    expect(await t.rowSync()).toEqual({ state: 'done', error: null, driveLink: label.driveLink, sheetRow: 2, ledgeredBy: 'fulfill' })
+    expect(await t.rowSync()).toEqual({ state: 'done', error: null, driveLink: label.driveLink, sheetRow: 2, sheetMissing: false, ledgeredBy: 'fulfill' })
     // Chạy lại không thêm file.
     expect(await json(await t.sync())).toEqual({ done: 0, failed: 0, pending: 0 })
     expect(t.drive.state.uploads).toBe(2)

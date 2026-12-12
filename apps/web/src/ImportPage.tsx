@@ -760,6 +760,7 @@ function MissingCell({ row }: { row: ImportRow }) {
 
 /** E03-REQ-16, 24: trạng thái đồng bộ Drive + sheet Team của dòng đã ghi sổ. */
 function SyncNote({ sync }: { sync: RowSync }) {
+  if (sync.sheetMissing) return <span className="intake__flag">Lệch: dòng sheet đã bị xoá</span>
   if (sync.state === 'done')
     return (
       <span className="intake__note">

@@ -276,6 +276,25 @@ export const sheetRowLinks = pgTable('sheet_row_links', {
   sheetRow: integer('sheet_row').notNull(),
   values: jsonb('values').$type<Record<string, string>>().notNull(),
   syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+  /**
+   * Story 3.4: giá trị hiển thị đọc lại từ sheet (mốc so sửa tay, AD-9). null = chưa đối chiếu lần nào.
+   * Worker ghi ô nào thì bỏ khoá đó (lần đối chiếu sau lấy làm mốc mới, không tính là người sửa).
+   */
+  readBack: jsonb('read_back').$type<Record<string, string>>(),
+  /** Dòng sheet không còn metadata `pf_row_id` (người xoá dòng, E03-REQ-28): worker không thêm lại. */
+  missingAt: timestamp('missing_at', { withTimezone: true }),
+  reconciledAt: timestamp('reconciled_at', { withTimezone: true }),
+}).enableRLS()
+
+/** Mỗi lần chạy đối chiếu (story 3.4, OKR-4): số dòng đã đọc, số ô lấy từ sheet, số dòng mất; `error` = lý do bỏ lượt. */
+export const reconcileRuns = pgTable('reconcile_runs', {
+  id: uuid('id').primaryKey().$defaultFn(() => uuidv7()),
+  startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  rowsChecked: integer('rows_checked').notNull().default(0),
+  cellsPulled: integer('cells_pulled').notNull().default(0),
+  rowsMissing: integer('rows_missing').notNull().default(0),
+  error: text('error'),
 }).enableRLS()
 
 /**

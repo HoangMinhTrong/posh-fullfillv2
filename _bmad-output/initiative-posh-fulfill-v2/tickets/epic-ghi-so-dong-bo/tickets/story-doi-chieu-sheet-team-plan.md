@@ -3,14 +3,14 @@ title: 'Đối chiếu sổ với sheet Team, sheet thắng'
 type: feature
 ticket: '4'
 created: '2026-12-09'
-status: ready-for-dev
-baseline_revision: ''
+status: built
+baseline_revision: '02cd24e3ab538acbe860693969996c31f9baad51'
 route: full
 route_source: auto
 risk: medium
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - _bmad-output/initiative-posh-fulfill-v2/arch-spine-posh-fulfill-v2/arch-spine-posh-fulfill-v2.md
@@ -66,15 +66,15 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `packages/db/src/schema.ts` -- `sheet_row_links` thêm `read_back jsonb`, `missing_at`, `reconciled_at`; bảng `reconcile_runs` (id, started_at, finished_at, rows_checked, cells_pulled, rows_missing, error); migration 0007.
-- [ ] `packages/core/src/sheet-row/reconcile.ts` + test -- `diffReadBack(readBack, current)` → trường đổi; `sheetToApp(field, value, ctx)` → `{ kind: 'field', field, value } | { kind: 'tracking', value } | { kind: 'log' }` (số VN → `numeric`, bundle Cost → log, Earning bundle → dòng 1).
-- [ ] `apps/api/src/jobs/reconcile.ts` -- `runReconcile(deps, { deadline })`: chọn token mới nhất còn dùng được; lấy link 60 ngày của sheet/tab hiện tại, bỏ dòng có việc `pending`; `findRowsByMetadata` theo lô; dòng không còn → `missing_at`; đọc các cột ánh xạ cho các dòng tìm thấy; so đọc lại; áp thay đổi trong một transaction mỗi dòng (giá trị + nguồn, ảnh chụp, đọc lại, nhật ký); ghi `reconcile_runs`.
-- [ ] `apps/api/src/routes/jobs.ts` -- `POST /api/jobs/reconcile`.
-- [ ] `apps/api/src/jobs/sync.ts` -- bỏ qua link `missing_at` (không thêm lại).
-- [ ] `apps/api/src/routes/admin.ts` + `apps/web/src/SettingsPage.tsx`, `api.ts` -- `GET /api/admin/sync-health` và khối "Tình trạng đồng bộ".
-- [ ] `apps/api/src/routes/imports.ts`, `ImportPage.tsx` -- dòng lệch hiện "Lệch: dòng sheet đã bị xoá".
-- [ ] `scripts/schedule-sync.sql`, `docs/setup.md` -- lịch `pf-reconcile` `*/5 * * * *`.
-- [ ] `apps/api/test/reconcile.test.ts` -- mọi hàng Matrix với sheet giả (sửa ô giả trên lưới, xoá metadata).
+- [x] `packages/db/src/schema.ts` -- `sheet_row_links` thêm `read_back jsonb`, `missing_at`, `reconciled_at`; bảng `reconcile_runs` (id, started_at, finished_at, rows_checked, cells_pulled, rows_missing, error); migration 0007.
+- [x] `packages/core/src/sheet-row/reconcile.ts` + test -- `diffReadBack(readBack, current)` → trường đổi; `sheetToApp(field, value, ctx)` → `{ kind: 'field', field, value } | { kind: 'tracking', value } | { kind: 'log' }` (số VN → `numeric`, bundle Cost → log, Earning bundle → dòng 1).
+- [x] `apps/api/src/jobs/reconcile.ts` -- `runReconcile(deps, { deadline })`: chọn token mới nhất còn dùng được; lấy link 60 ngày của sheet/tab hiện tại, bỏ dòng có việc `pending`; `findRowsByMetadata` theo lô; dòng không còn → `missing_at`; đọc các cột ánh xạ cho các dòng tìm thấy; so đọc lại; áp thay đổi trong một transaction mỗi dòng (giá trị + nguồn, ảnh chụp, đọc lại, nhật ký); ghi `reconcile_runs`.
+- [x] `apps/api/src/routes/jobs.ts` -- `POST /api/jobs/reconcile`.
+- [x] `apps/api/src/jobs/sync.ts` -- bỏ qua link `missing_at` (không thêm lại).
+- [x] `apps/api/src/routes/admin.ts` + `apps/web/src/SettingsPage.tsx`, `api.ts` -- `GET /api/admin/sync-health` và khối "Tình trạng đồng bộ".
+- [x] `apps/api/src/routes/imports.ts`, `ImportPage.tsx` -- dòng lệch hiện "Lệch: dòng sheet đã bị xoá".
+- [x] `scripts/schedule-sync.sql`, `docs/setup.md` -- lịch `pf-reconcile` `*/5 * * * *`.
+- [x] `apps/api/test/reconcile.test.ts` -- mọi hàng Matrix với sheet giả (sửa ô giả trên lưới, xoá metadata).
 
 **Acceptance Criteria:**
 - E03-REQ-30: WHEN chạy `npm test`, bộ test shall kiểm lấy giá trị sheet, không ghi đè ô người sửa, dòng mất, và khối tình trạng, và đều xanh.
@@ -82,9 +82,28 @@ context:
 
 ## Implementation Notes
 
+- Worker không đọc lại sau khi ghi (tốn thêm một lệnh đọc): ô vừa ghi bị bỏ khỏi `read_back`, lần đối chiếu sau lấy giá trị hiển thị mới làm mốc. Người sửa đúng ô đó trong khoảng giữa thì không được lấy vào app.
+- Worker không thêm lại dòng đã có link (đã ghi) mà không còn metadata, kể cả trước khi đối chiếu kịp đánh `missing_at` (chặt hơn "bỏ qua link `missing_at`").
+- `reconciled_at` chỉ cập nhật khi có gì mới (mốc, số dòng, dòng hiện lại, ô lấy vào), để không ghi mọi link mỗi 5 phút.
+- Tracking lấy từ sheet không đổi file label trên Drive (tên file vẫn theo tracking cũ).
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+### Pass 1 (quick) — high 1, medium 4, low 4, false 0, maybe-false 0
+
+| # | Finding | Verdict | Route | Evidence / action |
+|---|---------|---------|-------|-------------------|
+| 1 | Đọc cột một lần trước khi tìm số dòng: dòng dời chỗ trong lúc chạy lấy ô của đơn bên cạnh | high | patch | `columns[j][row-1]` dùng số dòng tìm sau khi đọc cột. Tìm → đọc cột → tìm lại; chỉ so dòng không đổi chỗ. |
+| 2 | Cùng một ô sửa ở app và trên sheet: worker ghi đè, sửa của người mất không dấu vết | medium | defer | Ma trận (đã chốt) chọn "worker ghi trước"; INV-12 nói sheet thắng kể cả khi app chưa kịp ghi. Hiếm (cùng ô, trong 5 phút). Ghi deferred-work. |
+| 3 | `pull()` không qua `applyEdit`: đổi Size/Loại trên sheet để cost `tu_dong` cũ | medium | patch | Dùng `applyEdit` + bảng cost; ô cost dựng lại vào ảnh chụp. |
+| 4 | Earning bundle lấy từ sheet vào dòng 1, dòng khác giữ earning: tổng app ≠ sheet | medium | patch | Đặt earning các dòng khác của nhóm về null, có nhật ký. |
+| 5 | Chạy hết giờ trông như chạy hết; không ORDER BY nên đuôi có thể không bao giờ được so | medium | patch | Ghi lý do hết giờ; thứ tự `random()` với `shortcut:`. |
+| 6 | Worker dùng link cũ có thể trả lại `read_back` cũ → nhật ký trùng | low | reject | Cần việc mở lại đúng lúc pull đang chạy và worker đã nạp link trước đó; sửa cần thêm khoá. |
+| 7 | Signal thêm 10 giây ân hạn: chạy tới ~55 giây | low | patch | Signal hết hạn đúng deadline. |
+| 8 | `/sync-health` đếm dòng lệch của sheet/tab cũ và ngoài 60 ngày | low | patch | Lọc như `imports.ts`. |
+| 9 | OKR-4 không có số lệch theo ngày | low | reject | Ma trận chỉ đòi số dòng lệch hiện tại, số ô lấy hôm nay/7 ngày, lần chạy gần nhất — đã có. |
 
 ## Design Notes
 

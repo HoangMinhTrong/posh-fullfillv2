@@ -255,18 +255,27 @@ async function readWindow(db: Db, window: string[]) {
   const sheetRows = new Map(
     (ledgeredIds.length
       ? await db
-          .select({ rowId: sheetRowLinks.rowId, sheetRow: sheetRowLinks.sheetRow })
+          .select({ rowId: sheetRowLinks.rowId, sheetRow: sheetRowLinks.sheetRow, missingAt: sheetRowLinks.missingAt })
           .from(sheetRowLinks)
           .where(and(inArray(sheetRowLinks.rowId, ledgeredIds), eq(sheetRowLinks.sheetId, general.sheetId), eq(sheetRowLinks.tab, general.tabName)))
       : []
-    ).map((l) => [l.rowId, l.sheetRow]),
+    ).map((l) => [l.rowId, l]),
   )
   const syncView = (orderId: string, rowId: string) => {
     const j = jobs.get(orderId)
     if (!j) return null
     // `pending` kèm `error`: lỗi tạm, đang chờ thử lại.
     const state = j.status === 'pending' && j.lastErrorCode === 'relogin' ? 'relogin' : j.status
-    return { state, error: j.lastError, driveLink: byOrder.get(orderId)?.driveLink ?? null, sheetRow: sheetRows.get(rowId) ?? null, ledgeredBy: name(j.createdBy) }
+    const link = sheetRows.get(rowId)
+    return {
+      state,
+      error: j.lastError,
+      driveLink: byOrder.get(orderId)?.driveLink ?? null,
+      sheetRow: link?.sheetRow ?? null,
+      /** E03-REQ-28: dòng sheet đã bị người xoá (đối chiếu không còn thấy metadata). */
+      sheetMissing: !!link?.missingAt,
+      ledgeredBy: name(j.createdBy),
+    }
   }
   const labelView = (l: (typeof batchLabels)[number]) => ({ id: l.id, fileName: l.fileName, tracking: l.tracking, trackingSource: l.trackingSource, review: l.review })
 

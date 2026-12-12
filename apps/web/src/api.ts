@@ -122,8 +122,23 @@ export interface RowSync {
   driveLink: string | null
   /** Số dòng trên sheet Team lúc ghi gần nhất; null = chưa lên sheet. */
   sheetRow: number | null
+  /** Dòng sheet đã bị người xoá (đối chiếu không còn thấy); app không thêm lại. */
+  sheetMissing: boolean
   /** Người ghi sổ: worker dùng token Google của người này. */
   ledgeredBy: string
+}
+
+/** Tình trạng đồng bộ cho admin (E03-REQ-29). */
+export interface SyncHealth {
+  failedJobs: { count: number; reasons: { error: string; count: number }[] }
+  /** Dòng sheet bị xoá (lệch). */
+  missingRows: number
+  /** Ô lấy từ sheet vào app (người sửa trên sheet). */
+  pulledToday: number
+  pulled7Days: number
+  /** Lô trong cửa sổ còn dòng chưa ghi sổ. */
+  unledgeredBatches: { shop: string; date: string }[]
+  lastReconcile: { startedAt: string; finishedAt: string | null; rowsChecked: number; cellsPulled: number; rowsMissing: number; error: string | null } | null
 }
 
 export interface SyncResult {
@@ -209,6 +224,7 @@ export const api = {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(patch),
     }).then((r) => r.user),
+  syncHealth: () => call<SyncHealth>('/api/admin/sync-health'),
   general: () => call<{ general: GeneralSettings; saved: boolean }>(`${S}/general`),
   saveGeneral: (general: GeneralSettings) => call<{ general: GeneralSettings; saved: boolean }>(`${S}/general`, send('PUT', general)),
   costs: () => call<{ costs: CostEntry[] }>(`${S}/costs`).then((r) => r.costs),

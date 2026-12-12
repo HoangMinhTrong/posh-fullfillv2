@@ -1,10 +1,11 @@
-import { ROLES, checkUserPatch, diffUser } from '@pf/core'
-import { auditLog, users, type User } from '@pf/db'
-import { and, asc, eq } from 'drizzle-orm'
+import { OUTBOX_SYNC, ROLES, checkUserPatch, completeGeneral, diffUser, importWindow, type GeneralSettings } from '@pf/core'
+import { auditLog, importBatches, outboxJobs, reconcileRuns, sheetRowLinks, users, type User } from '@pf/db'
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AppEnv, Deps } from '../env.ts'
 import { fail, log } from '../errors.ts'
+import { readSetting } from './settings.ts'
 
 /** Dạng Người dùng trả cho trình duyệt. Không bao giờ kèm token (E05-REQ-05). */
 export const publicUser = (u: User) => ({
@@ -33,6 +34,52 @@ class Refused extends Error {
 
 export function adminRoutes({ db }: Deps) {
   return new Hono<AppEnv>()
+    // E03-REQ-29, OKR-4: tình trạng đồng bộ cho admin.
+    .get('/sync-health', async (c) => {
+      const failed = await db
+        .select({ error: outboxJobs.lastError, n: count() })
+        .from(outboxJobs)
+        .where(and(eq(outboxJobs.kind, OUTBOX_SYNC), eq(outboxJobs.status, 'failed')))
+        .groupBy(outboxJobs.lastError)
+      // Như màn hình nạp và việc đối chiếu: chỉ link của sheet + tab đang cài đặt, đồng bộ trong 60 ngày.
+      const general = completeGeneral((await readSetting(db, 'general'))?.value as Partial<GeneralSettings>)
+      const [missing] = await db
+        .select({ n: count() })
+        .from(sheetRowLinks)
+        .where(
+          and(
+            isNotNull(sheetRowLinks.missingAt),
+            eq(sheetRowLinks.sheetId, general.sheetId),
+            eq(sheetRowLinks.tab, general.tabName),
+            gte(sheetRowLinks.syncedAt, sql`now() - interval '60 days'`),
+          ),
+        )
+      // Đầu ngày hôm nay theo giờ VN (UTC+7).
+      const todayStart = new Date(`${importWindow(new Date())[0]}T00:00:00+07:00`)
+      const pulled = (since: Date) =>
+        db
+          .select({ n: count() })
+          .from(auditLog)
+          .where(and(sql`${auditLog.newValue}->>'via' = 'sheet'`, gte(auditLog.at, since)))
+          .then((r) => r[0]!.n)
+      const window = importWindow(new Date())
+      const unledgered = await db
+        .select({ shop: importBatches.shop, date: importBatches.batchDate })
+        .from(importBatches)
+        .where(and(inArray(importBatches.batchDate, window), isNull(importBatches.ledgeredAt)))
+        .orderBy(desc(importBatches.batchDate), asc(importBatches.shop))
+      const [lastRun] = await db.select().from(reconcileRuns).orderBy(desc(reconcileRuns.startedAt)).limit(1)
+      return c.json({
+        failedJobs: { count: failed.reduce((a, f) => a + f.n, 0), reasons: failed.map((f) => ({ error: f.error ?? '', count: f.n })) },
+        missingRows: missing!.n,
+        pulledToday: await pulled(todayStart),
+        pulled7Days: await pulled(new Date(Date.now() - 7 * 86_400_000)),
+        unledgeredBatches: unledgered,
+        lastReconcile: lastRun
+          ? { startedAt: lastRun.startedAt, finishedAt: lastRun.finishedAt, rowsChecked: lastRun.rowsChecked, cellsPulled: lastRun.cellsPulled, rowsMissing: lastRun.rowsMissing, error: lastRun.error }
+          : null,
+      })
+    })
     .get('/users', async (c) => {
       const rows = await db.select().from(users).orderBy(asc(users.createdAt))
       return c.json({ users: rows.map(publicUser) })
